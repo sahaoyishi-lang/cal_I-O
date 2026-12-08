@@ -18,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -35,9 +34,36 @@ fun WelcomeScreen(
     modifier: Modifier = Modifier,
     repository: CalorieAppRepository = CalorieAppRepository.instance
 ) {
-    var showGoogleDialog by remember { mutableStateOf(false) }
+    var showFallbackGoogleDialog by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    val launchGoogleSignIn = rememberGoogleSignInLauncher(
+        onSuccess = { googleEmail, displayName ->
+            val result = repository.signInWithGoogle(googleEmail, displayName)
+            result.fold(
+                onSuccess = { user ->
+                    isLoading = false
+                    onAuthSuccess(user)
+                },
+                onFailure = { err ->
+                    isLoading = false
+                    errorMessage = err.message ?: "Google Sign-In failed"
+                }
+            )
+        },
+        onCancel = {
+            isLoading = false
+        },
+        onError = { msg ->
+            isLoading = false
+            errorMessage = msg
+        },
+        onFallbackNeeded = {
+            isLoading = false
+            showFallbackGoogleDialog = true
+        }
+    )
 
     val scrollState = rememberScrollState()
 
@@ -59,7 +85,7 @@ fun WelcomeScreen(
             ) {
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Hero Logo Icon with Glow / Gradient
+                // Hero Logo Icon with Gradient
                 Box(
                     modifier = Modifier
                         .size(88.dp)
@@ -116,8 +142,8 @@ fun WelcomeScreen(
                 ) {
                     WelcomeFeatureCard(
                         icon = Icons.Default.CameraAlt,
-                        title = "Snap & Clarify Food",
-                        description = "Take photos of meals & adjust portions (like rice bowls or grams) with one touch."
+                        title = "Snap & Identify with Google Lens",
+                        description = "Take photos of meals to identify via Google Lens & adjust bowls or grams."
                     )
 
                     WelcomeFeatureCard(
@@ -129,7 +155,7 @@ fun WelcomeScreen(
                     WelcomeFeatureCard(
                         icon = Icons.Default.AutoAwesome,
                         title = "Personalized Diet Chart",
-                        description = "Calculated using your age, weight, and fitness goals to keep you in shape."
+                        description = "Calculated using your age, weight, height, and fitness goals."
                     )
                 }
             }
@@ -152,9 +178,13 @@ fun WelcomeScreen(
                     )
                 }
 
-                // 1. Continue with Google
+                // 1. Continue with Google (Real native Google Account / Credential Manager)
                 GoogleSignInButton(
-                    onClick = { showGoogleDialog = true },
+                    onClick = {
+                        errorMessage = null
+                        isLoading = true
+                        launchGoogleSignIn()
+                    },
                     isLoading = isLoading
                 )
 
@@ -193,11 +223,11 @@ fun WelcomeScreen(
         }
     }
 
-    if (showGoogleDialog) {
+    if (showFallbackGoogleDialog) {
         GoogleAccountSelectionDialog(
-            onDismiss = { showGoogleDialog = false },
+            onDismiss = { showFallbackGoogleDialog = false },
             onConfirm = { name, email ->
-                showGoogleDialog = false
+                showFallbackGoogleDialog = false
                 isLoading = true
                 val result = repository.signInWithGoogle(email, name)
                 result.fold(
@@ -275,4 +305,3 @@ private fun WelcomeFeatureCard(
         }
     }
 }
-

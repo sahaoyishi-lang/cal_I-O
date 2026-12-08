@@ -1,27 +1,24 @@
 package com.calorietrack.app.ui.auth
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.calorietrack.app.model.User
 
 @Composable
 fun GoogleSignInButton(
@@ -89,19 +86,19 @@ fun GoogleIcon(modifier: Modifier = Modifier) {
 
         val arcRect = Rect(cx - r, cy - r, cx + r, cy + r)
 
-        // 1. Red Top Arc (190° to 300°)
+        // 1. Red Top Arc
         val redPath = Path().apply {
             arcTo(arcRect, 185f, 130f, false)
         }
         drawPath(redPath, Color(0xFFEA4335), style = Stroke(width = stroke, cap = StrokeCap.Butt))
 
-        // 2. Yellow Left Arc (120° to 190°)
+        // 2. Yellow Left Arc
         val yellowPath = Path().apply {
             arcTo(arcRect, 120f, 75f, false)
         }
         drawPath(yellowPath, Color(0xFFFBBC05), style = Stroke(width = stroke, cap = StrokeCap.Butt))
 
-        // 3. Green Bottom Arc (35° to 125°)
+        // 3. Green Bottom Arc
         val greenPath = Path().apply {
             arcTo(arcRect, 35f, 95f, false)
         }
@@ -125,7 +122,8 @@ fun GoogleIcon(modifier: Modifier = Modifier) {
 }
 
 /**
- * Modern interactive Google Account prompt allowing user to select or customize their account.
+ * Fallback Google Sign-In dialog used only when the device lacks system Google Account services.
+ * Requires the user's actual Gmail/Google account — never pre-fills fake accounts.
  */
 @Composable
 fun GoogleAccountSelectionDialog(
@@ -134,7 +132,7 @@ fun GoogleAccountSelectionDialog(
 ) {
     var customName by remember { mutableStateOf("") }
     var customEmail by remember { mutableStateOf("") }
-    var isCustomMode by remember { mutableStateOf(false) }
+    var validationError by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -148,88 +146,60 @@ fun GoogleAccountSelectionDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    "Choose an account to continue to NutriTrack:",
-                    style = MaterialTheme.typography.bodyMedium,
+                    "Google Account Chooser is unavailable on this device. Enter your Google email to continue:",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                if (!isCustomMode) {
-                    // Default quick user choice
-                    Card(
-                        onClick = { onConfirm("Google User", "user@gmail.com") },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    "G",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 18.sp,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text("Continue as Google User", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                Text("user@gmail.com", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                            }
-                        }
-                    }
-
-                    // Option to enter another email
-                    TextButton(
-                        onClick = { isCustomMode = true },
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                    ) {
-                        Text("Use another Google account")
-                    }
-                } else {
-                    OutlinedTextField(
-                        value = customName,
-                        onValueChange = { customName = it },
-                        label = { Text("Your Name") },
-                        placeholder = { Text("e.g. Sarah") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                    OutlinedTextField(
-                        value = customEmail,
-                        onValueChange = { customEmail = it },
-                        label = { Text("Google Email") },
-                        placeholder = { Text("name@gmail.com") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                if (validationError != null) {
+                    Text(
+                        text = validationError ?: "",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
+
+                OutlinedTextField(
+                    value = customName,
+                    onValueChange = { customName = it },
+                    label = { Text("Your Full Name") },
+                    placeholder = { Text("Enter your name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
+                )
+                OutlinedTextField(
+                    value = customEmail,
+                    onValueChange = {
+                        customEmail = it
+                        validationError = null
+                    },
+                    label = { Text("Google Email") },
+                    placeholder = { Text("yourname@gmail.com") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Email,
+                        imeAction = ImeAction.Done
+                    )
+                )
             }
         },
         confirmButton = {
-            if (isCustomMode) {
-                Button(
-                    onClick = {
-                        val name = if (customName.isNotBlank()) customName.trim() else "Google User"
-                        val email = if (customEmail.isNotBlank()) customEmail.trim() else "user@gmail.com"
-                        onConfirm(name, email)
-                    },
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text("Continue")
-                }
+            Button(
+                onClick = {
+                    val trimmedEmail = customEmail.trim()
+                    if (!android.util.Patterns.EMAIL_ADDRESS.matcher(trimmedEmail).matches()) {
+                        validationError = "Please enter a valid Google email address"
+                        return@Button
+                    }
+                    onConfirm(customName.trim(), trimmedEmail)
+                },
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text("Continue")
             }
         },
         dismissButton = {
@@ -239,4 +209,3 @@ fun GoogleAccountSelectionDialog(
         }
     )
 }
-

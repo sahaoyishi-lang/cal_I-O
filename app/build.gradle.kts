@@ -87,4 +87,9 @@ dependencies {
   implementation(libs.play.services.code.scanner)
   implementation(libs.mlkit.barcode.scanning)
   implementation(libs.mlkit.image.labeling)
+
+  // Google Sign-In / Credential Manager
+  implementation(libs.androidx.credentials)
+  implementation(libs.androidx.credentials.play.services.auth)
+  implementation(libs.googleid)
 }

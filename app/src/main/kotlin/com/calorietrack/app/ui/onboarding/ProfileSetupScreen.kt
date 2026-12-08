@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MonitorWeight
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -43,9 +44,11 @@ fun ProfileSetupScreen(
     modifier: Modifier = Modifier,
     repository: CalorieAppRepository = CalorieAppRepository.instance
 ) {
-    val existingProfile = repository.currentUser.collectAsState().value?.profile
+    val currentUser = repository.currentUser.collectAsState().value
+    val existingProfile = currentUser?.profile
 
     // Do NOT assume or pre-fill default values for new users — let them enter their own details!
+    var nameText by remember(currentUser?.email) { mutableStateOf(currentUser?.name ?: "") }
     var ageText by remember { mutableStateOf(existingProfile?.age?.toString() ?: "") }
     var weightText by remember { mutableStateOf(existingProfile?.weightKg?.roundToInt()?.toString() ?: "") }
     var heightText by remember { mutableStateOf(existingProfile?.heightCm?.roundToInt()?.toString() ?: "") }
@@ -217,6 +220,18 @@ fun ProfileSetupScreen(
             // Section 1: User Input Measurements
             Text("1. Enter Your Body Details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 
+            // Display Name Input (helpful after Google Sign-In)
+            OutlinedTextField(
+                value = nameText,
+                onValueChange = { nameText = it },
+                label = { Text("Your Name") },
+                placeholder = { Text("Enter your display name") },
+                leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp)
+            )
+
             // Gender Selection
             Text("Gender", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
             Row(
@@ -383,7 +398,7 @@ fun ProfileSetupScreen(
             Button(
                 onClick = {
                     if (isDetailsValid && currentProfile != null) {
-                        val chart = repository.saveProfile(currentProfile)
+                        val chart = repository.saveProfile(currentProfile, updatedName = nameText)
                         onProfileSaved(chart)
                     }
                 },

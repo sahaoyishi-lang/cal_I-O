@@ -8,7 +8,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
@@ -21,7 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -50,10 +49,37 @@ fun AuthScreen(
     var passwordVisible by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(false) }
-    var showGoogleDialog by remember { mutableStateOf(false) }
+    var showFallbackGoogleDialog by remember { mutableStateOf(false) }
 
     val focusManager = LocalFocusManager.current
     val scrollState = rememberScrollState()
+
+    val launchGoogleSignIn = rememberGoogleSignInLauncher(
+        onSuccess = { googleEmail, displayName ->
+            val result = repository.signInWithGoogle(googleEmail, displayName)
+            result.fold(
+                onSuccess = { user ->
+                    isLoading = false
+                    onAuthSuccess(user)
+                },
+                onFailure = { err ->
+                    isLoading = false
+                    errorMessage = err.message ?: "Google Sign-In failed"
+                }
+            )
+        },
+        onCancel = {
+            isLoading = false
+        },
+        onError = { msg ->
+            isLoading = false
+            errorMessage = msg
+        },
+        onFallbackNeeded = {
+            isLoading = false
+            showFallbackGoogleDialog = true
+        }
+    )
 
     fun performAuth() {
         errorMessage = null
@@ -94,7 +120,7 @@ fun AuthScreen(
                     title = {},
                     navigationIcon = {
                         IconButton(onClick = onBack) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -158,9 +184,13 @@ fun AuthScreen(
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                // Continue with Google Option
+                // Real Native Google Sign-In / Sign-Up Option
                 GoogleSignInButton(
-                    onClick = { showGoogleDialog = true },
+                    onClick = {
+                        errorMessage = null
+                        isLoading = true
+                        launchGoogleSignIn()
+                    },
                     isLoading = isLoading,
                     text = if (selectedTab == 0) "Sign in with Google" else "Sign up with Google"
                 )
@@ -184,7 +214,7 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.height(18.dp))
 
                 // Tab Switcher (Sign In vs Create Account)
-                TabRow(
+                PrimaryTabRow(
                     selectedTabIndex = selectedTab,
                     containerColor = MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier.clip(RoundedCornerShape(14.dp))
@@ -245,7 +275,7 @@ fun AuthScreen(
                         value = name,
                         onValueChange = { name = it },
                         label = { Text("Your Full Name") },
-                        placeholder = { Text("e.g. Alex") },
+                        placeholder = { Text("Enter your name") },
                         leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -344,11 +374,11 @@ fun AuthScreen(
         }
     }
 
-    if (showGoogleDialog) {
+    if (showFallbackGoogleDialog) {
         GoogleAccountSelectionDialog(
-            onDismiss = { showGoogleDialog = false },
+            onDismiss = { showFallbackGoogleDialog = false },
             onConfirm = { googleName, googleEmail ->
-                showGoogleDialog = false
+                showFallbackGoogleDialog = false
                 isLoading = true
                 val result = repository.signInWithGoogle(googleEmail, googleName)
                 result.fold(
