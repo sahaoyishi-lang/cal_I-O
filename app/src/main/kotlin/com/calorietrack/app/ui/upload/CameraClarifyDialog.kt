@@ -15,13 +15,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -30,9 +28,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Remove
@@ -43,8 +44,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +63,7 @@ import com.calorietrack.app.model.PortionUnit
 import com.calorietrack.app.nutrition.FoodCandidate
 import com.calorietrack.app.nutrition.FoodDatabase
 import com.calorietrack.app.nutrition.FoodVisionClassifier
+import com.calorietrack.app.nutrition.GoogleLensHelper
 import com.calorietrack.app.nutrition.VoiceFoodParser
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.label.ImageLabeling
@@ -79,9 +81,13 @@ fun CameraClarifyDialog(
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
+    val clipboardManager = LocalClipboardManager.current
 
     var capturedBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var currentPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    var lensShareUri by remember { mutableStateOf<Uri?>(null) }
+    var autoOpenGoogleLens by remember { mutableStateOf(true) }
+
     var selectedFood by remember { mutableStateOf(initialFood ?: FoodDatabase.findById("rice_cooked_white")!!) }
     var selectedUnit by remember { mutableStateOf(selectedFood.defaultServingUnit) }
     var quantity by remember { mutableFloatStateOf(selectedFood.defaultServingQuantity) }
@@ -91,6 +97,7 @@ fun CameraClarifyDialog(
     var isAnalyzing by remember { mutableStateOf(false) }
     var topCandidates by remember { mutableStateOf<List<FoodCandidate>>(emptyList()) }
     var detectionMessage by remember { mutableStateOf<String?>(null) }
+    var openedGoogleLens by remember { mutableStateOf(false) }
 
     // Related / similar foods to the current selection
     val relatedFoods = remember(selectedFood) {
@@ -98,7 +105,7 @@ fun CameraClarifyDialog(
     }
 
     // Manual typing & voice input states
-    var manualInputMode by remember { mutableStateOf<String?>(null) } // "text", "voice", or null
+    var manualInputMode by remember { mutableStateOf<String?>(null) } // "text" or null
     var manualTypedText by remember { mutableStateOf("") }
     var isListeningVoice by remember { mutableStateOf(false) }
 
@@ -136,7 +143,7 @@ fun CameraClarifyDialog(
             isListeningVoice = true
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "Say the exact food name (e.g. 1 bowl of Rajma or Biryani)")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Say the food identified by Google Lens (e.g. 1 bowl of Rajma or Masala Dosa)")
             }
             speechLauncher.launch(intent)
         } catch (e: Exception) {
@@ -147,19 +154,58 @@ fun CameraClarifyDialog(
 
     fun applyManualFoodName(name: String) {
         if (name.isBlank()) return
-        val food = FoodDatabase.findOrCreateFood(name)
-        selectedFood = food
-        selectedUnit = food.defaultServingUnit
-        quantity = food.defaultServingQuantity
-        detectionMessage = "Custom meal applied: ${food.name}"
+        val parsed = VoiceFoodParser.parse(name).firstOrNull()
+        if (parsed != null && name.trim().split(Regex("\\s+")).size > 1 && name.any { it.isDigit() }) {
+            selectedFood = parsed.foodItem
+            selectedUnit = parsed.unit
+            quantity = parsed.quantity
+            detectionMessage = "Meal set: ${parsed.foodItem.name} (${parsed.quantity} ${parsed.unit.displayName})"
+        } else {
+            val food = FoodDatabase.findOrCreateFood(name)
+            selectedFood = food
+            selectedUnit = food.defaultServingUnit
+            quantity = food.defaultServingQuantity
+            detectionMessage = "Meal set: ${food.name}"
+        }
         manualTypedText = ""
         manualInputMode = null
         focusManager.clearFocus()
     }
 
-    fun runFoodRecognition(bitmap: Bitmap) {
+    fun pasteFromGoogleLens() {
+        val clipText = clipboardManager.getText()?.text?.trim()
+        if (clipText.isNullOrBlank()) {
+            Toast.makeText(
+                context,
+                "Nothing copied yet. Copy the food name from Google Lens first, or tap Write / Speak.",
+                Toast.LENGTH_SHORT
+            ).show()
+        } else {
+            // Take first concise line in case Google Lens copied multi-line snippet
+            val cleanDish = clipText.lineSequence().firstOrNull()?.trim()?.take(60) ?: clipText.take(60)
+            applyManualFoodName(cleanDish)
+        }
+    }
+
+    fun openPhotoInGoogleLens(bitmap: Bitmap) {
+        val uri = GoogleLensHelper.saveBitmapForLens(context, bitmap)
+        lensShareUri = uri
+        if (uri != null) {
+            val launched = GoogleLensHelper.launchGoogleLensWithPhoto(context, uri)
+            if (launched) {
+                openedGoogleLens = true
+                detectionMessage = "Opened in Google Lens! Check the dish name & press Back to log portion."
+            }
+        }
+    }
+
+    fun runFoodRecognition(bitmap: Bitmap, triggerLensIfEnabled: Boolean = false) {
         isAnalyzing = true
-        detectionMessage = "Scanning food with AI & color recognition..."
+        detectionMessage = "Analyzing photo & preparing Google Lens..."
+
+        // Always prepare shareable URI for Google Lens
+        val shareUri = GoogleLensHelper.saveBitmapForLens(context, bitmap)
+        lensShareUri = shareUri
 
         try {
             val inputImage = InputImage.fromBitmap(bitmap, 0)
@@ -174,7 +220,11 @@ fun CameraClarifyDialog(
                     selectedUnit = result.bestMatch.defaultServingUnit
                     quantity = result.bestMatch.defaultServingQuantity
                     topCandidates = result.candidates
-                    detectionMessage = "Identified: ${result.bestMatch.name} (${(result.confidence * 100).toInt()}% match)"
+                    detectionMessage = if (triggerLensIfEnabled) {
+                        "Google Lens opened! You can also pick, write, paste, or speak your meal below."
+                    } else {
+                        "AI suggested: ${result.bestMatch.name} (${(result.confidence * 100).toInt()}% match)"
+                    }
                     isAnalyzing = false
                 }
                 .addOnFailureListener {
@@ -183,7 +233,7 @@ fun CameraClarifyDialog(
                     selectedUnit = result.bestMatch.defaultServingUnit
                     quantity = result.bestMatch.defaultServingQuantity
                     topCandidates = result.candidates
-                    detectionMessage = "Identified: ${result.bestMatch.name}"
+                    detectionMessage = "Suggested: ${result.bestMatch.name}. Tap Google Lens for exact match."
                     isAnalyzing = false
                 }
         } catch (e: Exception) {
@@ -192,8 +242,15 @@ fun CameraClarifyDialog(
             selectedUnit = result.bestMatch.defaultServingUnit
             quantity = result.bestMatch.defaultServingQuantity
             topCandidates = result.candidates
-            detectionMessage = "Identified: ${result.bestMatch.name}"
+            detectionMessage = "Suggested: ${result.bestMatch.name}"
             isAnalyzing = false
+        }
+
+        if (triggerLensIfEnabled && autoOpenGoogleLens && shareUri != null) {
+            val launched = GoogleLensHelper.launchGoogleLensWithPhoto(context, shareUri)
+            if (launched) {
+                openedGoogleLens = true
+            }
         }
     }
 
@@ -214,7 +271,7 @@ fun CameraClarifyDialog(
             val uprightBitmap = FoodVisionClassifier.decodeUprightBitmap(context, currentPhotoUri!!)
             if (uprightBitmap != null) {
                 capturedBitmap = uprightBitmap
-                runFoodRecognition(uprightBitmap)
+                runFoodRecognition(uprightBitmap, triggerLensIfEnabled = true)
             } else {
                 Toast.makeText(context, "Could not load captured photo", Toast.LENGTH_SHORT).show()
             }
@@ -227,7 +284,7 @@ fun CameraClarifyDialog(
     ) { bitmap ->
         if (bitmap != null) {
             capturedBitmap = bitmap
-            runFoodRecognition(bitmap)
+            runFoodRecognition(bitmap, triggerLensIfEnabled = true)
         }
     }
 
@@ -269,7 +326,7 @@ fun CameraClarifyDialog(
             val uprightBitmap = FoodVisionClassifier.decodeUprightBitmap(context, uri)
             if (uprightBitmap != null) {
                 capturedBitmap = uprightBitmap
-                runFoodRecognition(uprightBitmap)
+                runFoodRecognition(uprightBitmap, triggerLensIfEnabled = true)
             } else {
                 Toast.makeText(context, "Could not load image", Toast.LENGTH_SHORT).show()
             }
@@ -300,15 +357,15 @@ fun CameraClarifyDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "Smart Food Camera",
+                            "Google Lens Food Scanner",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            "Snap food, pick matching item & clarify portion",
+                            "Add photo to scan via Google Lens & clarify portion",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -322,13 +379,41 @@ fun CameraClarifyDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                // Auto Google Lens Toggle Row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.ImageSearch,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            "Auto-open Google Lens on photo",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = autoOpenGoogleLens,
+                        onCheckedChange = { autoOpenGoogleLens = it }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
 
                 // Camera View / Captured Image Box
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(170.dp)
+                        .height(175.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center
@@ -340,22 +425,56 @@ fun CameraClarifyDialog(
                             modifier = Modifier.fillMaxSize()
                         )
 
-                        // Retake overlay button
-                        Surface(
-                            onClick = { requestCameraAndLaunch() },
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                            shape = RoundedCornerShape(12.dp),
+                        // Bottom action overlays: Google Lens + Retake
+                        Row(
                             modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(10.dp)
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .padding(8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            // Identify with Google Lens pill button
+                            Surface(
+                                onClick = { openPhotoInGoogleLens(capturedBitmap!!) },
+                                color = MaterialTheme.colorScheme.primary,
+                                shape = RoundedCornerShape(12.dp),
+                                shadowElevation = 3.dp
                             ) {
-                                Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Retake", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        Icons.Default.ImageSearch,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp),
+                                        tint = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        "Identify with Google Lens",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                }
+                            }
+
+                            // Retake overlay button
+                            Surface(
+                                onClick = { requestCameraAndLaunch() },
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Retake", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     } else {
@@ -365,36 +484,45 @@ fun CameraClarifyDialog(
                             modifier = Modifier.padding(12.dp)
                         ) {
                             Icon(
-                                Icons.Default.CameraAlt,
+                                Icons.Default.ImageSearch,
                                 contentDescription = null,
-                                modifier = Modifier.size(44.dp),
+                                modifier = Modifier.size(40.dp),
                                 tint = MaterialTheme.colorScheme.primary
                             )
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                "Snap a picture of your food plate",
+                                "Add a food photo to scan with Google Lens",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(
                                     onClick = { requestCameraAndLaunch() },
                                     shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
-                                    Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Open Camera", fontWeight = FontWeight.Bold)
+                                    Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text("Camera", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                 }
                                 OutlinedButton(
                                     onClick = { galleryLauncher.launch("image/*") },
                                     shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
-                                    Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Gallery")
+                                    Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text("Gallery", fontSize = 12.sp)
+                                }
+                                FilledTonalButton(
+                                    onClick = { GoogleLensHelper.launchGoogleLensLiveCamera(context) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(Icons.Default.CenterFocusStrong, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Lens", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -413,13 +541,13 @@ fun CameraClarifyDialog(
                             ) {
                                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("AI identifying food & colors...", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                Text("Analyzing photo...", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
                 }
 
-                // AI Detection Status Banner
+                // AI / Google Lens Status Banner
                 if (detectionMessage != null) {
                     Spacer(modifier = Modifier.height(10.dp))
                     Surface(
@@ -446,16 +574,21 @@ fun CameraClarifyDialog(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 // =========================================================================
-                // FEATURE 1: SIMILAR & RELATED FOOD SUGGESTIONS (Choose by yourself)
+                // FEATURE 1: SIMILAR & AI SUGGESTED FOODS (Tap to choose)
                 // =========================================================================
-                if (relatedFoods.isNotEmpty()) {
+                val suggestedChips = remember(selectedFood, topCandidates, relatedFoods) {
+                    (listOf(selectedFood) + topCandidates.map { it.food } + relatedFoods)
+                        .distinctBy { it.id }
+                        .take(8)
+                }
+                if (suggestedChips.isNotEmpty()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Related & Similar Foods (tap to choose):",
+                            text = "Related & Suggested Foods (tap to choose):",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -466,9 +599,7 @@ fun CameraClarifyDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        // Include active food + related similar foods
-                        val displayList = (listOf(selectedFood) + relatedFoods).distinctBy { it.id }
-                        items(displayList) { food ->
+                        items(suggestedChips) { food ->
                             val isSelected = selectedFood.id == food.id
                             FilterChip(
                                 selected = isSelected,
@@ -494,7 +625,7 @@ fun CameraClarifyDialog(
                 }
 
                 // =========================================================================
-                // FEATURE 2: NONE MATCHES? WRITE THE REAL MEAL OR GIVE VOICE INPUT
+                // FEATURE 2: GOOGLE LENS RESULT / WRITE / PASTE / VOICE INPUT
                 // =========================================================================
                 Card(
                     shape = RoundedCornerShape(14.dp),
@@ -508,39 +639,50 @@ fun CameraClarifyDialog(
                         )
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = if (openedGoogleLens) "Back from Google Lens? Enter the meal:" else "None match? Write, Paste from Lens, or Speak:",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
-                                text = "None of these match your meal?",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                FilledTonalButton(
-                                    onClick = {
-                                        manualInputMode = if (manualInputMode == "text") null else "text"
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Write", fontSize = 11.sp)
-                                }
+                            FilledTonalButton(
+                                onClick = {
+                                    manualInputMode = if (manualInputMode == "text") null else "text"
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Write", fontSize = 11.sp)
+                            }
 
-                                Button(
-                                    onClick = { launchSpeechInput() },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(14.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Speak", fontSize = 11.sp)
-                                }
+                            FilledTonalButton(
+                                onClick = { pasteFromGoogleLens() },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Paste", fontSize = 11.sp)
+                            }
+
+                            Button(
+                                onClick = { launchSpeechInput() },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Speak", fontSize = 11.sp)
                             }
                         }
 
@@ -554,8 +696,8 @@ fun CameraClarifyDialog(
                                     OutlinedTextField(
                                         value = manualTypedText,
                                         onValueChange = { manualTypedText = it },
-                                        label = { Text("Write your exact food / dish name") },
-                                        placeholder = { Text("e.g. Rajma Chawal, Poha, Chicken Curry") },
+                                        label = { Text("Write exact food / Google Lens result") },
+                                        placeholder = { Text("e.g. Rajma Chawal, Poha, Masala Dosa") },
                                         singleLine = true,
                                         modifier = Modifier.weight(1f),
                                         shape = RoundedCornerShape(10.dp),
@@ -899,7 +1041,7 @@ private fun FoodSearchAndSelectionDialog(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search e.g. Rice, Apple, Chicken...") },
+                    placeholder = { Text("Search e.g. Rice, Dosa, Poha, Chicken...") },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),

@@ -370,6 +370,138 @@ object FoodDatabase {
             carbsPer100g = 0.3f,
             fatPer100g = 0.0f,
             description = "Zero sugar black coffee"
+        ),
+
+        // Popular Indian & Everyday Meals
+        FoodItem(
+            id = "fried_rice_pulao",
+            name = "Veg Pulao / Fried Rice",
+            category = "Grains",
+            defaultServingUnit = PortionUnit.BOWLS,
+            defaultServingQuantity = 1.0f,
+            caloriesPer100g = 165f,
+            proteinPer100g = 3.8f,
+            carbsPer100g = 27.0f,
+            fatPer100g = 4.6f,
+            fiberPer100g = 1.5f,
+            description = "Cooked rice tossed with veggies & light oil"
+        ),
+        FoodItem(
+            id = "khichdi_moong",
+            name = "Moong Dal Khichdi",
+            category = "Mixed Meals",
+            defaultServingUnit = PortionUnit.BOWLS,
+            defaultServingQuantity = 1.0f,
+            caloriesPer100g = 128f,
+            proteinPer100g = 4.5f,
+            carbsPer100g = 21.0f,
+            fatPer100g = 2.6f,
+            fiberPer100g = 2.4f,
+            description = "Comfort rice & lentil dish"
+        ),
+        FoodItem(
+            id = "rajma_chawal",
+            name = "Rajma Chawal (Kidney Beans & Rice)",
+            category = "Mixed Meals",
+            defaultServingUnit = PortionUnit.BOWLS,
+            defaultServingQuantity = 1.0f,
+            caloriesPer100g = 148f,
+            proteinPer100g = 5.4f,
+            carbsPer100g = 24.5f,
+            fatPer100g = 3.1f,
+            fiberPer100g = 4.0f,
+            description = "Red kidney bean curry served with steamed rice"
+        ),
+        FoodItem(
+            id = "poha_flattened_rice",
+            name = "Kanda Poha (Flattened Rice)",
+            category = "Grains",
+            defaultServingUnit = PortionUnit.BOWLS,
+            defaultServingQuantity = 1.0f,
+            caloriesPer100g = 158f,
+            proteinPer100g = 3.2f,
+            carbsPer100g = 29.0f,
+            fatPer100g = 3.2f,
+            fiberPer100g = 1.8f,
+            description = "Light breakfast flattened rice with peanuts & onion"
+        ),
+        FoodItem(
+            id = "masala_dosa",
+            name = "Masala Dosa",
+            category = "Mixed Meals",
+            defaultServingUnit = PortionUnit.PIECES,
+            defaultServingQuantity = 1.0f,
+            caloriesPer100g = 205f,
+            proteinPer100g = 4.5f,
+            carbsPer100g = 31.0f,
+            fatPer100g = 6.8f,
+            fiberPer100g = 2.0f,
+            description = "Crispy fermented rice crepe with potato filling"
+        ),
+        FoodItem(
+            id = "idli_steamed",
+            name = "Steamed Idli",
+            category = "Grains",
+            defaultServingUnit = PortionUnit.PIECES,
+            defaultServingQuantity = 2.0f,
+            caloriesPer100g = 146f,
+            proteinPer100g = 4.0f,
+            carbsPer100g = 30.0f,
+            fatPer100g = 0.6f,
+            fiberPer100g = 1.2f,
+            description = "1 medium idli ~40g (58 kcal)"
+        ),
+        FoodItem(
+            id = "aloo_paratha",
+            name = "Stuffed Aloo Paratha",
+            category = "Grains",
+            defaultServingUnit = PortionUnit.PIECES,
+            defaultServingQuantity = 1.0f,
+            caloriesPer100g = 290f,
+            proteinPer100g = 6.2f,
+            carbsPer100g = 42.0f,
+            fatPer100g = 10.5f,
+            fiberPer100g = 3.2f,
+            description = "Whole wheat stuffed flatbread cooked with ghee/oil"
+        ),
+        FoodItem(
+            id = "paneer_curry",
+            name = "Paneer Butter Masala / Curry",
+            category = "Dairy",
+            defaultServingUnit = PortionUnit.BOWLS,
+            defaultServingQuantity = 1.0f,
+            caloriesPer100g = 215f,
+            proteinPer100g = 8.5f,
+            carbsPer100g = 7.0f,
+            fatPer100g = 17.0f,
+            fiberPer100g = 1.4f,
+            description = "Rich cottage cheese tomato gravy"
+        ),
+        FoodItem(
+            id = "samosa_snack",
+            name = "Samosa / Fried Snack",
+            category = "Fast Food",
+            defaultServingUnit = PortionUnit.PIECES,
+            defaultServingQuantity = 1.0f,
+            caloriesPer100g = 308f,
+            proteinPer100g = 5.0f,
+            carbsPer100g = 35.0f,
+            fatPer100g = 16.5f,
+            fiberPer100g = 2.2f,
+            description = "Crispy pastry with spiced potato filling"
+        ),
+        FoodItem(
+            id = "momos_dumplings",
+            name = "Steamed Momos / Dumplings",
+            category = "Fast Food",
+            defaultServingUnit = PortionUnit.PIECES,
+            defaultServingQuantity = 6.0f,
+            caloriesPer100g = 185f,
+            proteinPer100g = 6.5f,
+            carbsPer100g = 28.0f,
+            fatPer100g = 5.0f,
+            fiberPer100g = 1.5f,
+            description = "Steamed stuffed dumplings"
         )
     )
 
@@ -438,21 +570,31 @@ object FoodDatabase {
     fun getRelatedFoods(food: FoodItem): List<FoodItem> {
         val sameCategory = foods.filter { it.category == food.category && it.id != food.id }
         val commonPairs = when (food.id) {
-            "rice_cooked_white" -> listOf("rice_cooked_brown", "chicken_biryani", "dal_lentils_yellow", "rolled_oats", "cooked_pasta")
-            "rice_cooked_brown" -> listOf("rice_cooked_white", "chicken_biryani", "rolled_oats", "dal_lentils_yellow")
-            "chicken_biryani" -> listOf("rice_cooked_white", "dal_lentils_yellow", "chicken_breast_grilled", "roti_chapati")
-            "roti_chapati" -> listOf("bread_whole_wheat", "dal_lentils_yellow", "paneer_cottage_cheese", "chicken_breast_grilled")
+            "rice_cooked_white" -> listOf("rice_cooked_brown", "fried_rice_pulao", "chicken_biryani", "khichdi_moong", "rajma_chawal")
+            "rice_cooked_brown" -> listOf("rice_cooked_white", "fried_rice_pulao", "khichdi_moong", "chicken_biryani", "rolled_oats")
+            "fried_rice_pulao" -> listOf("rice_cooked_white", "chicken_biryani", "khichdi_moong", "rajma_chawal", "noodles_ramen")
+            "chicken_biryani" -> listOf("fried_rice_pulao", "rice_cooked_white", "rajma_chawal", "chicken_breast_grilled")
+            "khichdi_moong" -> listOf("rice_cooked_white", "dal_lentils_yellow", "poha_flattened_rice", "rajma_chawal")
+            "rajma_chawal" -> listOf("dal_lentils_yellow", "rice_cooked_white", "chickpeas_chana", "khichdi_moong")
+            "poha_flattened_rice" -> listOf("idli_steamed", "masala_dosa", "rolled_oats", "khichdi_moong")
+            "masala_dosa" -> listOf("idli_steamed", "poha_flattened_rice", "aloo_paratha", "roti_chapati")
+            "idli_steamed" -> listOf("masala_dosa", "poha_flattened_rice", "rolled_oats", "dal_lentils_yellow")
+            "roti_chapati" -> listOf("aloo_paratha", "bread_whole_wheat", "dal_lentils_yellow", "paneer_curry")
+            "aloo_paratha" -> listOf("roti_chapati", "masala_dosa", "paneer_curry", "greek_yogurt_plain")
             "bread_whole_wheat" -> listOf("roti_chapati", "burger_sandwich", "rolled_oats", "boiled_egg")
-            "dal_lentils_yellow" -> listOf("chickpeas_chana", "rice_cooked_white", "roti_chapati", "chicken_biryani")
+            "dal_lentils_yellow" -> listOf("rajma_chawal", "chickpeas_chana", "rice_cooked_white", "roti_chapati")
+            "paneer_curry" -> listOf("paneer_cottage_cheese", "dal_lentils_yellow", "roti_chapati", "chicken_breast_grilled")
             "chicken_breast_grilled" -> listOf("chicken_biryani", "salmon_fillet", "boiled_egg", "egg_omelette")
             "boiled_egg" -> listOf("egg_omelette", "chicken_breast_grilled", "bread_whole_wheat", "milk_whole")
             "egg_omelette" -> listOf("boiled_egg", "bread_whole_wheat", "roti_chapati", "milk_whole")
             "banana" -> listOf("apple", "orange_citrus", "mango_fresh", "rolled_oats")
             "apple" -> listOf("banana", "orange_citrus", "mango_fresh", "mixed_green_salad")
-            "pizza_slice" -> listOf("burger_sandwich", "cooked_pasta", "noodles_ramen")
-            "burger_sandwich" -> listOf("pizza_slice", "bread_whole_wheat", "cooked_pasta")
+            "pizza_slice" -> listOf("burger_sandwich", "cooked_pasta", "samosa_snack", "momos_dumplings")
+            "burger_sandwich" -> listOf("pizza_slice", "samosa_snack", "bread_whole_wheat", "cooked_pasta")
+            "samosa_snack" -> listOf("momos_dumplings", "burger_sandwich", "aloo_paratha", "milk_tea_chai")
+            "momos_dumplings" -> listOf("samosa_snack", "noodles_ramen", "cooked_pasta", "burger_sandwich")
             "mixed_green_salad" -> listOf("broccoli_steamed", "apple", "boiled_potatoes")
-            "milk_tea_chai" -> listOf("black_coffee", "milk_whole", "bread_whole_wheat")
+            "milk_tea_chai" -> listOf("black_coffee", "milk_whole", "samosa_snack", "bread_whole_wheat")
             "black_coffee" -> listOf("milk_tea_chai", "milk_whole")
             else -> emptyList()
         }.mapNotNull { findById(it) }
@@ -466,14 +608,35 @@ object FoodDatabase {
      */
     fun findOrCreateFood(name: String): FoodItem {
         val trimmed = name.trim()
-        val exactOrFuzzy = foods.firstOrNull { 
-            it.name.equals(trimmed, ignoreCase = true) || 
-            it.name.contains(trimmed, ignoreCase = true) || 
-            trimmed.contains(it.name, ignoreCase = true) 
+        val exactOrFuzzy = foods.firstOrNull {
+            it.name.equals(trimmed, ignoreCase = true) ||
+            it.name.contains(trimmed, ignoreCase = true) ||
+            trimmed.contains(it.name, ignoreCase = true)
         }
         if (exactOrFuzzy != null) return exactOrFuzzy
 
         val lower = trimmed.lowercase()
+        val keywordAliasMatch = when {
+            lower.contains("biryani") -> findById("chicken_biryani")
+            lower.contains("pulao") || lower.contains("fried rice") -> findById("fried_rice_pulao")
+            lower.contains("khichdi") -> findById("khichdi_moong")
+            lower.contains("rajma") -> findById("rajma_chawal")
+            lower.contains("poha") -> findById("poha_flattened_rice")
+            lower.contains("dosa") -> findById("masala_dosa")
+            lower.contains("idli") -> findById("idli_steamed")
+            lower.contains("paratha") -> findById("aloo_paratha")
+            lower.contains("paneer") -> findById("paneer_curry")
+            lower.contains("samosa") -> findById("samosa_snack")
+            lower.contains("momo") || lower.contains("dumpling") -> findById("momos_dumplings")
+            lower.contains("roti") || lower.contains("chapati") -> findById("roti_chapati")
+            lower.contains("dal") || lower.contains("lentil") -> findById("dal_lentils_yellow")
+            lower.contains("rice") -> findById("rice_cooked_white")
+            else -> null
+        }
+        if (keywordAliasMatch != null && trimmed.length < 30) {
+            return keywordAliasMatch
+        }
+
         val isGrainOrRice = lower.contains("rice") || lower.contains("chawal") || lower.contains("khichdi") || lower.contains("poha") || lower.contains("upma") || lower.contains("dosa") || lower.contains("idli") || lower.contains("grain")
         val isBread = lower.contains("roti") || lower.contains("paratha") || lower.contains("naan") || lower.contains("puri") || lower.contains("bread") || lower.contains("chapati")
         val isCurryOrDal = lower.contains("dal") || lower.contains("curry") || lower.contains("gravy") || lower.contains("sabzi") || lower.contains("soup") || lower.contains("rajma") || lower.contains("chole")

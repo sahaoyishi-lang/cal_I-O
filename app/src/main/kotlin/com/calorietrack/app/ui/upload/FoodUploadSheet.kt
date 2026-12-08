@@ -93,12 +93,12 @@ fun FoodUploadSheet(
 
                     Spacer(modifier = Modifier.height(20.dp))
 
-                    // Option 1: Camera with Portion Clarifier
+                    // Option 1: Camera Photo + Google Lens Identification
                     UploadOptionTile(
                         icon = Icons.Default.CameraAlt,
-                        title = "1. Camera Photo (with Portion Clarifier)",
-                        subtitle = "Snap a pic of your food (e.g. rice) & adjust the exact amount/bowls",
-                        badge = "Recommended",
+                        title = "1. Camera Photo & Google Lens",
+                        subtitle = "Add a food photo to identify via Google Lens & adjust exact bowls/grams",
+                        badge = "Google Lens",
                         onClick = { activeMode = UploadMode.CAMERA_CLARIFY }
                     )
 
