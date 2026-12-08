@@ -36,6 +36,12 @@ data class DailyCalorieHistoryItem(
     val mealCount: Int
 )
 
+data class DailyActivityRecord(
+    val burnedCalories: Int,
+    val steps: Int,
+    val sourceLabel: String
+)
+
 /**
  * Relational SQLite database (`nutritrack.db`) storing:
  * - User accounts & active session
@@ -170,6 +176,21 @@ class CalorieDatabaseHelper(context: Context) :
             CREATE TABLE IF NOT EXISTS app_session (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 active_user_email TEXT
+            )
+            """.trimIndent()
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS daily_activity_logs (
+                user_email TEXT NOT NULL,
+                date_key TEXT NOT NULL,
+                burned_calories INTEGER NOT NULL DEFAULT 0,
+                steps INTEGER NOT NULL DEFAULT 0,
+                source_label TEXT NOT NULL DEFAULT 'Manual',
+                updated_at INTEGER NOT NULL,
+                PRIMARY KEY (user_email, date_key),
+                FOREIGN KEY (user_email) REFERENCES users(email) ON DELETE CASCADE
             )
             """.trimIndent()
         )
@@ -444,6 +465,36 @@ class CalorieDatabaseHelper(context: Context) :
         writableDatabase.insertWithOnConflict("daily_water_logs", null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
+    fun getActivityForDate(userEmail: String, dateKey: String): DailyActivityRecord {
+        val cleanEmail = userEmail.trim().lowercase()
+        readableDatabase.rawQuery(
+            "SELECT burned_calories, steps, source_label FROM daily_activity_logs WHERE user_email = ? AND date_key = ?",
+            arrayOf(cleanEmail, dateKey)
+        ).use { cursor ->
+            if (cursor.moveToFirst()) {
+                return DailyActivityRecord(
+                    burnedCalories = cursor.getInt(0),
+                    steps = cursor.getInt(1),
+                    sourceLabel = cursor.getString(2) ?: "Manual"
+                )
+            }
+        }
+        return DailyActivityRecord(burnedCalories = 0, steps = 0, sourceLabel = "Not synced")
+    }
+
+    fun saveActivityForDate(userEmail: String, dateKey: String, burnedCalories: Int, steps: Int, sourceLabel: String) {
+        val cleanEmail = userEmail.trim().lowercase()
+        val values = ContentValues().apply {
+            put("user_email", cleanEmail)
+            put("date_key", dateKey)
+            put("burned_calories", burnedCalories.coerceAtLeast(0))
+            put("steps", steps.coerceAtLeast(0))
+            put("source_label", sourceLabel)
+            put("updated_at", System.currentTimeMillis())
+        }
+        writableDatabase.insertWithOnConflict("daily_activity_logs", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
     fun cacheFoodNutrition(foodKey: String, food: FoodItem) {
         val values = ContentValues().apply {
             put("food_key", foodKey.trim().lowercase())
@@ -602,7 +653,7 @@ class CalorieDatabaseHelper(context: Context) :
 
     companion object {
         const val DATABASE_NAME = "nutritrack.db"
-        private const val DATABASE_VERSION = 1
+        private const val DATABASE_VERSION = 2
 
         fun todayDateKey(): String {
             return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())

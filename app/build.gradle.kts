@@ -9,7 +9,7 @@ android {
   compileSdk = 36
   defaultConfig {
     applicationId = "com.calorietrack.app"
-    minSdk = 24
+    minSdk = 26
     targetSdk = 35
     versionCode = 1
     versionName = "1.0"
@@ -93,4 +93,7 @@ dependencies {
   implementation(libs.androidx.credentials)
   implementation(libs.androidx.credentials.play.services.auth)
   implementation(libs.googleid)
+
+  // Android Health Connect (Da Fit / Google Fit / Samsung Health sync)
+  implementation(libs.androidx.health.connect)
 }

@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Person
@@ -38,6 +39,7 @@ import com.calorietrack.app.data.DailySummary
 import com.calorietrack.app.model.LogSource
 import com.calorietrack.app.model.LoggedMealEntry
 import com.calorietrack.app.model.MealSlot
+import com.calorietrack.app.ui.upload.ActivityBurnDialog
 import com.calorietrack.app.ui.upload.FoodUploadSheet
 import com.calorietrack.app.ui.upload.UploadMode
 
@@ -53,10 +55,12 @@ fun DashboardScreen(
     val user by repository.currentUser.collectAsState()
     val loggedMeals by repository.loggedMeals.collectAsState()
     val waterMl by repository.waterDrankMl.collectAsState()
+    val activityRecord by repository.activityRecord.collectAsState()
     val selectedDateKey by repository.selectedDateKey.collectAsState()
     val dailyHistory by repository.dailyHistory.collectAsState()
 
     var showUploadSheet by remember { mutableStateOf(false) }
+    var showActivityBurnDialog by remember { mutableStateOf(false) }
     var uploadInitialMode by remember { mutableStateOf(UploadMode.NONE) }
     var pendingSharedText by remember { mutableStateOf<String?>(null) }
     var pendingSharedImageUri by remember { mutableStateOf<Uri?>(null) }
@@ -73,7 +77,7 @@ fun DashboardScreen(
         }
     }
 
-    val summary = remember(loggedMeals, user, waterMl) {
+    val summary = remember(loggedMeals, user, waterMl, activityRecord) {
         repository.getDailySummary()
     }
 
@@ -170,6 +174,17 @@ fun DashboardScreen(
                 MicronutrientsCard(summary = summary)
             }
 
+            // Walking & Smartwatch Burn Card (Da Fit / Health Connect)
+            item {
+                ActivityBurnTrackerCard(
+                    burnedCalories = summary.burnedCalories,
+                    steps = summary.stepsCount,
+                    sourceLabel = summary.activitySourceLabel,
+                    onOpenBurnDialog = { showActivityBurnDialog = true },
+                    onReset = { repository.resetBurnedCalories() }
+                )
+            }
+
             // Water Intake Tracker
             item {
                 WaterTrackerCard(
@@ -205,6 +220,22 @@ fun DashboardScreen(
                 initialMode = uploadInitialMode,
                 initialSharedText = pendingSharedText,
                 initialSharedImageUri = pendingSharedImageUri
+            )
+        }
+
+        if (showActivityBurnDialog) {
+            ActivityBurnDialog(
+                currentBurnedKcal = summary.burnedCalories,
+                currentSteps = summary.stepsCount,
+                onDismiss = { showActivityBurnDialog = false },
+                onSaveBurn = { kcal, steps, sourceLabel, addToExisting ->
+                    repository.updateBurnedCalories(
+                        caloriesKcal = kcal,
+                        steps = steps,
+                        sourceLabel = sourceLabel,
+                        addToExisting = addToExisting
+                    )
+                }
             )
         }
     }
@@ -279,18 +310,32 @@ private fun CalorieGaugeCard(summary: DailySummary, onOpenUpload: () -> Unit) {
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // Consumed vs Target
+            // Consumed vs Burned vs Daily Goal
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceAround
+                horizontalArrangement = Arrangement.SpaceAround,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         "${summary.totalCalories} kcal",
                         fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.bodyLarge
+                        style = MaterialTheme.typography.bodyMedium
                     )
-                    Text("Consumed", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Eaten", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                VerticalDivider(
+                    modifier = Modifier.height(28.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        "-${summary.burnedCalories} kcal",
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text("Burned", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 VerticalDivider(
                     modifier = Modifier.height(28.dp),
@@ -300,7 +345,7 @@ private fun CalorieGaugeCard(summary: DailySummary, onOpenUpload: () -> Unit) {
                     Text(
                         "${summary.targetCalories} kcal",
                         fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.bodyLarge
+                        style = MaterialTheme.typography.bodyMedium
                     )
                     Text("Daily Goal", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -420,6 +465,85 @@ private fun MicroStatItem(label: String, value: String, target: String) {
             fontSize = 10.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+@Composable
+private fun ActivityBurnTrackerCard(
+    burnedCalories: Int,
+    steps: Int,
+    sourceLabel: String,
+    onOpenBurnDialog: () -> Unit,
+    onReset: () -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.DirectionsWalk,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text(
+                        "Walking & Watch Burn",
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        "$burnedCalories kcal burned • $steps steps",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        sourceLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
+                    )
+                }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (burnedCalories > 0 || steps > 0) {
+                    IconButton(onClick = onReset) {
+                        Icon(
+                            Icons.Default.Refresh,
+                            contentDescription = "Reset burn",
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+                Button(
+                    onClick = onOpenBurnDialog,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text("Sync / Log", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
     }
 }
 

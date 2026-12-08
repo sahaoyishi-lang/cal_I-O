@@ -13,8 +13,12 @@ import kotlinx.coroutines.flow.asStateFlow
 
 data class DailySummary(
     val totalCalories: Int,
+    val burnedCalories: Int,
+    val netCalories: Int,
     val targetCalories: Int,
     val remainingCalories: Int,
+    val stepsCount: Int,
+    val activitySourceLabel: String,
     val totalProtein: Int,
     val targetProtein: Int,
     val totalCarbs: Int,
@@ -32,7 +36,10 @@ data class DailySummary(
     val targetWaterMl: Int
 ) {
     val calorieProgress: Float
-        get() = if (targetCalories > 0) (totalCalories.toFloat() / targetCalories.toFloat()).coerceIn(0f, 1f) else 0f
+        get() {
+            val effectiveTarget = (targetCalories + burnedCalories).coerceAtLeast(1)
+            return (totalCalories.toFloat() / effectiveTarget.toFloat()).coerceIn(0f, 1f)
+        }
 
     val proteinProgress: Float
         get() = if (targetProtein > 0) (totalProtein.toFloat() / targetProtein.toFloat()).coerceIn(0f, 1f) else 0f
@@ -67,6 +74,9 @@ class CalorieAppRepository private constructor() {
     private val _waterDrankMl = MutableStateFlow(0)
     val waterDrankMl: StateFlow<Int> = _waterDrankMl.asStateFlow()
 
+    private val _activityRecord = MutableStateFlow(DailyActivityRecord(0, 0, "Not synced"))
+    val activityRecord: StateFlow<DailyActivityRecord> = _activityRecord.asStateFlow()
+
     private val _dailyHistory = MutableStateFlow<List<DailyCalorieHistoryItem>>(emptyList())
     val dailyHistory: StateFlow<List<DailyCalorieHistoryItem>> = _dailyHistory.asStateFlow()
 
@@ -98,6 +108,7 @@ class CalorieAppRepository private constructor() {
         val helper = dbHelper ?: return
         _loggedMeals.value = helper.getMealsForDate(user.email, dateKey)
         _waterDrankMl.value = helper.getWaterForDate(user.email, dateKey)
+        _activityRecord.value = helper.getActivityForDate(user.email, dateKey)
     }
 
     fun signUp(email: String, pass: String, name: String): Result<User> {
@@ -207,6 +218,7 @@ class CalorieAppRepository private constructor() {
         _dietChart.value = null
         _loggedMeals.value = emptyList()
         _waterDrankMl.value = 0
+        _activityRecord.value = DailyActivityRecord(0, 0, "Not synced")
         _dailyHistory.value = emptyList()
     }
 
@@ -279,6 +291,38 @@ class CalorieAppRepository private constructor() {
         dbHelper?.saveWaterForDate(user.email, _selectedDateKey.value, 0)
     }
 
+    fun updateBurnedCalories(
+        caloriesKcal: Int,
+        steps: Int = _activityRecord.value.steps,
+        sourceLabel: String = "Da Fit / Walking",
+        addToExisting: Boolean = false
+    ) {
+        val current = _activityRecord.value
+        val newBurn = if (addToExisting) (current.burnedCalories + caloriesKcal) else caloriesKcal
+        val newSteps = if (addToExisting && steps > 0 && current.steps > 0) (current.steps + steps) else steps
+        val updated = DailyActivityRecord(
+            burnedCalories = newBurn.coerceAtLeast(0),
+            steps = newSteps.coerceAtLeast(0),
+            sourceLabel = sourceLabel
+        )
+        _activityRecord.value = updated
+        val user = _currentUser.value ?: return
+        dbHelper?.saveActivityForDate(
+            user.email,
+            _selectedDateKey.value,
+            updated.burnedCalories,
+            updated.steps,
+            updated.sourceLabel
+        )
+    }
+
+    fun resetBurnedCalories() {
+        val reset = DailyActivityRecord(0, 0, "Not synced")
+        _activityRecord.value = reset
+        val user = _currentUser.value ?: return
+        dbHelper?.saveActivityForDate(user.email, _selectedDateKey.value, 0, 0, "Not synced")
+    }
+
     fun getCachedFoodNutrition(key: String): FoodItem? {
         return dbHelper?.getCachedFoodNutrition(key)
     }
@@ -321,10 +365,18 @@ class CalorieAppRepository private constructor() {
             totalVitC += meal.vitaminCMg
         }
 
+        val activity = _activityRecord.value
+        val burned = activity.burnedCalories
+        val effectiveGoal = targetCal + burned
+
         return DailySummary(
             totalCalories = totalCal,
+            burnedCalories = burned,
+            netCalories = totalCal - burned,
             targetCalories = targetCal,
-            remainingCalories = (targetCal - totalCal).coerceAtLeast(0),
+            remainingCalories = (effectiveGoal - totalCal).coerceAtLeast(0),
+            stepsCount = activity.steps,
+            activitySourceLabel = activity.sourceLabel,
             totalProtein = totalProt,
             targetProtein = targetProt,
             totalCarbs = totalCarb,
@@ -355,10 +407,12 @@ class CalorieAppRepository private constructor() {
         if (helper != null) {
             _loggedMeals.value = helper.getMealsForDate(user.email, todayKey)
             _waterDrankMl.value = helper.getWaterForDate(user.email, todayKey)
+            _activityRecord.value = helper.getActivityForDate(user.email, todayKey)
             _dailyHistory.value = helper.getRecentDailyHistory(user.email)
         } else {
             _loggedMeals.value = emptyList()
             _waterDrankMl.value = 0
+            _activityRecord.value = DailyActivityRecord(0, 0, "Not synced")
             _dailyHistory.value = emptyList()
         }
     }

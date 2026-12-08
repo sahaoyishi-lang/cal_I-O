@@ -67,5 +67,24 @@ class CalorieAppRepositoryTest {
         repo.deleteMeal(entry.id)
         assertEquals(initialCount, repo.loggedMeals.value.size)
     }
+
+    @Test
+    fun testBurnedCaloriesAndNetSummary() {
+        repo.resetBurnedCalories()
+        repo.updateBurnedCalories(caloriesKcal = 250, steps = 6200, sourceLabel = "Da Fit", addToExisting = false)
+        val summaryAfterSync = repo.getDailySummary()
+        assertEquals(250, summaryAfterSync.burnedCalories)
+        assertEquals(6200, summaryAfterSync.stepsCount)
+        assertEquals("Da Fit", summaryAfterSync.activitySourceLabel)
+        assertEquals(summaryAfterSync.totalCalories - 250, summaryAfterSync.netCalories)
+
+        repo.updateBurnedCalories(caloriesKcal = 100, steps = 2500, sourceLabel = "Evening Walk", addToExisting = true)
+        val summaryAfterAdd = repo.getDailySummary()
+        assertEquals(350, summaryAfterAdd.burnedCalories)
+        assertEquals(8700, summaryAfterAdd.stepsCount)
+
+        repo.resetBurnedCalories()
+        assertEquals(0, repo.getDailySummary().burnedCalories)
+    }
 }
 
