@@ -83,10 +83,11 @@ dependencies {
   implementation(libs.androidx.navigation3.runtime)
   implementation(libs.androidx.lifecycle.viewmodel.navigation3)
 
-  // Barcode Scanner & Vision
+  // Barcode Scanner & Vision (100% Free On-Device AI)
   implementation(libs.play.services.code.scanner)
   implementation(libs.mlkit.barcode.scanning)
   implementation(libs.mlkit.image.labeling)
+  implementation(libs.mlkit.text.recognition)
 
   // Google Sign-In / Credential Manager
   implementation(libs.androidx.credentials)

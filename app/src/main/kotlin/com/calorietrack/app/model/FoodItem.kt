@@ -16,7 +16,7 @@ enum class PortionUnit(val displayName: String, val gramsEquivalent: Float) {
     BOWLS("Bowl (approx 150g)", 150.0f),
     CUPS("Cup (approx 200g)", 200.0f),
     SLICES("Slice (approx 35g)", 35.0f),
-    PIECES("Piece / Unit", 60.0f),
+    PIECES("Piece / Unit", 50.0f),
     TABLESPOON("Tablespoon (approx 15g)", 15.0f),
     PACKET("Single Packet", 100.0f)
 }
@@ -41,6 +41,12 @@ data class FoodItem(
     val carbsPer100g: Float,
     val fatPer100g: Float,
     val fiberPer100g: Float = 0f,
+    val sugarPer100g: Float = 0f,
+    val sodiumMgPer100g: Float = 0f,
+    val potassiumMgPer100g: Float = 0f,
+    val calciumMgPer100g: Float = 0f,
+    val ironMgPer100g: Float = 0f,
+    val vitaminCMgPer100g: Float = 0f,
     val description: String = ""
 ) {
     fun calculateNutrition(quantity: Float, unit: PortionUnit): NutritionValues {
@@ -51,7 +57,13 @@ data class FoodItem(
             proteinGrams = (proteinPer100g * ratio).toInt(),
             carbsGrams = (carbsPer100g * ratio).toInt(),
             fatGrams = (fatPer100g * ratio).toInt(),
-            fiberGrams = (fiberPer100g * ratio).toInt(),
+            fiberGrams = ((fiberPer100g * ratio) * 10f).toInt() / 10f,
+            sugarGrams = ((sugarPer100g * ratio) * 10f).toInt() / 10f,
+            sodiumMg = (sodiumMgPer100g * ratio).toInt().toFloat(),
+            potassiumMg = (potassiumMgPer100g * ratio).toInt().toFloat(),
+            calciumMg = (calciumMgPer100g * ratio).toInt().toFloat(),
+            ironMg = ((ironMgPer100g * ratio) * 10f).toInt() / 10f,
+            vitaminCMg = ((vitaminCMgPer100g * ratio) * 10f).toInt() / 10f,
             weightGrams = totalGrams.toInt()
         )
     }
@@ -63,8 +75,14 @@ data class NutritionValues(
     val proteinGrams: Int,
     val carbsGrams: Int,
     val fatGrams: Int,
-    val fiberGrams: Int,
-    val weightGrams: Int
+    val fiberGrams: Float = 0f,
+    val sugarGrams: Float = 0f,
+    val sodiumMg: Float = 0f,
+    val potassiumMg: Float = 0f,
+    val calciumMg: Float = 0f,
+    val ironMg: Float = 0f,
+    val vitaminCMg: Float = 0f,
+    val weightGrams: Int = 0
 )
 
 @Serializable
@@ -78,9 +96,15 @@ data class LoggedMealEntry(
     val proteinGrams: Int,
     val carbsGrams: Int,
     val fatGrams: Int,
+    val fiberGrams: Float = 0f,
+    val sugarGrams: Float = 0f,
+    val sodiumMg: Float = 0f,
+    val potassiumMg: Float = 0f,
+    val calciumMg: Float = 0f,
+    val ironMg: Float = 0f,
+    val vitaminCMg: Float = 0f,
     val source: LogSource,
     val timestamp: Long = System.currentTimeMillis(),
     val imageUri: String? = null,
     val notes: String = ""
 )
-

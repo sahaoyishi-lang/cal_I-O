@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import com.calorietrack.app.data.CalorieAppRepository
 import com.calorietrack.app.model.FoodItem
 import com.calorietrack.app.model.LogSource
 import com.calorietrack.app.model.LoggedMealEntry
@@ -45,6 +46,7 @@ import com.calorietrack.app.model.MealSlot
 import com.calorietrack.app.model.PortionUnit
 import com.calorietrack.app.nutrition.BarcodeDatabase
 import com.calorietrack.app.nutrition.BarcodeItem
+import com.calorietrack.app.nutrition.FreeNutritionAiService
 import com.google.android.gms.common.moduleinstall.ModuleInstall
 import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
@@ -53,6 +55,7 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.google.mlkit.vision.common.InputImage
+import kotlinx.coroutines.launch
 import java.io.File
 import java.util.UUID
 
@@ -63,6 +66,8 @@ fun BarcodeScanDialog(
     onConfirmLog: (LoggedMealEntry) -> Unit
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val repository = CalorieAppRepository.instance
 
     var barcodeInput by remember { mutableStateOf("8901030383742") } // Quaker Oats default
     var foundItem by remember { mutableStateOf<BarcodeItem?>(BarcodeDatabase.lookup("8901030383742")) }
@@ -91,26 +96,40 @@ fun BarcodeScanDialog(
             searchError = null
             Toast.makeText(context, "Scanned: ${match.brand} ${match.foodItem.name}", Toast.LENGTH_SHORT).show()
         } else {
-            // Create fallback item for any valid scanned product barcode
-            val genericFood = FoodItem(
-                id = "barcode_$clean",
-                name = "Packaged Food ($clean)",
-                category = "Scanned Item",
-                defaultServingUnit = PortionUnit.PACKET,
-                defaultServingQuantity = 1.0f,
-                caloriesPer100g = 250f,
-                proteinPer100g = 8.0f,
-                carbsPer100g = 30.0f,
-                fatPer100g = 10.0f
-            )
-            foundItem = BarcodeItem(
-                barcode = clean,
-                brand = "Scanned Product",
-                foodItem = genericFood,
-                servingDescription = "1 package ($clean)"
-            )
-            searchError = null
-            Toast.makeText(context, "Barcode $clean recognized!", Toast.LENGTH_SHORT).show()
+            isScanning = true
+            searchError = "Looking up barcode $clean on OpenFoodFacts..."
+            coroutineScope.launch {
+                val onlineMatch = FreeNutritionAiService.lookupBarcodeOnline(clean, repository)
+                isScanning = false
+                if (onlineMatch != null) {
+                    foundItem = onlineMatch
+                    searchError = null
+                    Toast.makeText(context, "Found: ${onlineMatch.brand} ${onlineMatch.foodItem.name}", Toast.LENGTH_SHORT).show()
+                } else {
+                    val genericFood = FoodItem(
+                        id = "barcode_$clean",
+                        name = "Packaged Food ($clean)",
+                        category = "Scanned Item",
+                        defaultServingUnit = PortionUnit.PACKET,
+                        defaultServingQuantity = 1.0f,
+                        caloriesPer100g = 250f,
+                        proteinPer100g = 8.0f,
+                        carbsPer100g = 30.0f,
+                        fatPer100g = 10.0f,
+                        fiberPer100g = 2.0f,
+                        sugarPer100g = 5.0f,
+                        sodiumMgPer100g = 280f
+                    )
+                    foundItem = BarcodeItem(
+                        barcode = clean,
+                        brand = "Scanned Product",
+                        foodItem = genericFood,
+                        servingDescription = "1 package ($clean)"
+                    )
+                    searchError = null
+                    Toast.makeText(context, "Barcode $clean recognized (estimated profile).", Toast.LENGTH_SHORT).show()
+                }
+            }
         }
     }
 
@@ -517,6 +536,13 @@ fun BarcodeScanDialog(
                                     proteinGrams = totalNutrition.proteinGrams,
                                     carbsGrams = totalNutrition.carbsGrams,
                                     fatGrams = totalNutrition.fatGrams,
+                                    fiberGrams = totalNutrition.fiberGrams,
+                                    sugarGrams = totalNutrition.sugarGrams,
+                                    sodiumMg = totalNutrition.sodiumMg,
+                                    potassiumMg = totalNutrition.potassiumMg,
+                                    calciumMg = totalNutrition.calciumMg,
+                                    ironMg = totalNutrition.ironMg,
+                                    vitaminCMg = totalNutrition.vitaminCMg,
                                     source = LogSource.BARCODE,
                                     notes = "Scanned Barcode: ${item.barcode}"
                                 )

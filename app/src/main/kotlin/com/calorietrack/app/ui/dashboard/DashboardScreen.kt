@@ -1,10 +1,12 @@
 package com.calorietrack.app.ui.dashboard
 
+import android.net.Uri
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,24 +30,48 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.calorietrack.app.SharedFoodPayload
 import com.calorietrack.app.data.CalorieAppRepository
+import com.calorietrack.app.data.CalorieDatabaseHelper
+import com.calorietrack.app.data.DailyCalorieHistoryItem
 import com.calorietrack.app.data.DailySummary
 import com.calorietrack.app.model.LogSource
 import com.calorietrack.app.model.LoggedMealEntry
 import com.calorietrack.app.model.MealSlot
 import com.calorietrack.app.ui.upload.FoodUploadSheet
+import com.calorietrack.app.ui.upload.UploadMode
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
     onProfileClick: () -> Unit,
+    sharedPayload: SharedFoodPayload? = null,
+    onConsumeSharedPayload: () -> Unit = {},
     modifier: Modifier = Modifier,
     repository: CalorieAppRepository = CalorieAppRepository.instance
 ) {
     val user by repository.currentUser.collectAsState()
     val loggedMeals by repository.loggedMeals.collectAsState()
     val waterMl by repository.waterDrankMl.collectAsState()
+    val selectedDateKey by repository.selectedDateKey.collectAsState()
+    val dailyHistory by repository.dailyHistory.collectAsState()
+
     var showUploadSheet by remember { mutableStateOf(false) }
+    var uploadInitialMode by remember { mutableStateOf(UploadMode.NONE) }
+    var pendingSharedText by remember { mutableStateOf<String?>(null) }
+    var pendingSharedImageUri by remember { mutableStateOf<Uri?>(null) }
+
+    val todayKey = remember { CalorieDatabaseHelper.todayDateKey() }
+
+    LaunchedEffect(sharedPayload?.eventId) {
+        if (sharedPayload != null) {
+            pendingSharedText = sharedPayload.text
+            pendingSharedImageUri = sharedPayload.imageUri
+            uploadInitialMode = UploadMode.CAMERA_CLARIFY
+            showUploadSheet = true
+            onConsumeSharedPayload()
+        }
+    }
 
     val summary = remember(loggedMeals, user, waterMl) {
         repository.getDailySummary()
@@ -62,7 +88,7 @@ fun DashboardScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Today's Calorie & Macro Target",
+                            text = if (selectedDateKey == todayKey) "Today's Calorie & Micronutrient Log ($selectedDateKey)" else "Viewing Stored Log ($selectedDateKey)",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -98,14 +124,50 @@ fun DashboardScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = PaddingValues(top = 16.dp, bottom = 80.dp)
         ) {
+            // Date Selector / Stored SQLite History Chips
+            item {
+                val dateChips = remember(dailyHistory, todayKey) {
+                    (listOf(todayKey) + dailyHistory.map { it.dateKey }).distinct().take(7)
+                }
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(dateChips) { dateKey ->
+                        val isSelected = selectedDateKey == dateKey
+                        val historyMatch = dailyHistory.find { it.dateKey == dateKey }
+                        val label = when {
+                            dateKey == todayKey -> "Today"
+                            historyMatch != null -> "$dateKey (${historyMatch.totalCalories} kcal)"
+                            else -> dateKey
+                        }
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { repository.selectDate(dateKey) },
+                            label = { Text(label, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal) }
+                        )
+                    }
+                }
+            }
+
             // Main Calorie Ring & Remaining Overview
             item {
-                CalorieGaugeCard(summary = summary, onOpenUpload = { showUploadSheet = true })
+                CalorieGaugeCard(summary = summary, onOpenUpload = {
+                    uploadInitialMode = UploadMode.NONE
+                    pendingSharedText = null
+                    pendingSharedImageUri = null
+                    showUploadSheet = true
+                })
             }
 
             // Macronutrient Progress Bars (Protein, Carbs, Fats)
             item {
                 MacroCard(summary = summary)
+            }
+
+            // Micronutrients & Vitamins Card
+            item {
+                MicronutrientsCard(summary = summary)
             }
 
             // Water Intake Tracker
@@ -132,9 +194,17 @@ fun DashboardScreen(
 
         if (showUploadSheet) {
             FoodUploadSheet(
-                onDismiss = { showUploadSheet = false },
+                onDismiss = {
+                    showUploadSheet = false
+                    uploadInitialMode = UploadMode.NONE
+                    pendingSharedText = null
+                    pendingSharedImageUri = null
+                },
                 onLogMeal = { entry -> repository.logMeal(entry) },
-                onLogMultipleMeals = { list -> list.forEach { repository.logMeal(it) } }
+                onLogMultipleMeals = { list -> list.forEach { repository.logMeal(it) } },
+                initialMode = uploadInitialMode,
+                initialSharedText = pendingSharedText,
+                initialSharedImageUri = pendingSharedImageUri
             )
         }
     }
@@ -280,6 +350,76 @@ private fun MacroCard(summary: DailySummary) {
                 color = MaterialTheme.colorScheme.tertiary
             )
         }
+    }
+}
+
+@Composable
+private fun MicronutrientsCard(summary: DailySummary) {
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                "Micronutrients & Vitamins",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                "Daily Fiber, Sugar & Mineral Breakdown",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceAround
+            ) {
+                MicroStatItem("Fiber", "${((summary.totalFiberGrams * 10f).toInt() / 10f)}g", "30g goal")
+                MicroStatItem("Sugar", "${((summary.totalSugarGrams * 10f).toInt() / 10f)}g", "<36g")
+                MicroStatItem("Sodium", "${summary.totalSodiumMg.toInt()}mg", "<2300mg")
+                MicroStatItem("Potassium", "${summary.totalPotassiumMg.toInt()}mg", "3500mg")
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceAround
+            ) {
+                MicroStatItem("Calcium", "${summary.totalCalciumMg.toInt()}mg", "1000mg")
+                MicroStatItem("Iron", "${((summary.totalIronMg * 10f).toInt() / 10f)}mg", "18mg")
+                MicroStatItem("Vitamin C", "${((summary.totalVitaminCMg * 10f).toInt() / 10f)}mg", "90mg")
+            }
+        }
+    }
+}
+
+@Composable
+private fun MicroStatItem(label: String, value: String, target: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = value,
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            text = target,
+            style = MaterialTheme.typography.labelSmall,
+            fontSize = 10.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
@@ -492,6 +632,14 @@ private fun LoggedMealRow(meal: LoggedMealEntry, onDelete: () -> Unit) {
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (meal.fiberGrams > 0f || meal.sodiumMg > 0f || meal.sugarGrams > 0f) {
+                        Text(
+                            "Fiber ${meal.fiberGrams}g • Sugar ${meal.sugarGrams}g • Na ${meal.sodiumMg.toInt()}mg",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
 

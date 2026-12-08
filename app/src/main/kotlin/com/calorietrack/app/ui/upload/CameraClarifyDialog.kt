@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import com.calorietrack.app.data.CalorieAppRepository
 import com.calorietrack.app.model.FoodItem
 import com.calorietrack.app.model.LogSource
 import com.calorietrack.app.model.LoggedMealEntry
@@ -63,11 +64,15 @@ import com.calorietrack.app.model.PortionUnit
 import com.calorietrack.app.nutrition.FoodCandidate
 import com.calorietrack.app.nutrition.FoodDatabase
 import com.calorietrack.app.nutrition.FoodVisionClassifier
+import com.calorietrack.app.nutrition.FreeNutritionAiService
 import com.calorietrack.app.nutrition.GoogleLensHelper
 import com.calorietrack.app.nutrition.VoiceFoodParser
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.label.ImageLabeling
 import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import kotlinx.coroutines.launch
 import java.io.File
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -76,16 +81,19 @@ import kotlin.math.roundToInt
 @Composable
 fun CameraClarifyDialog(
     initialFood: FoodItem? = null,
+    initialQueryText: String? = null,
+    initialImageUri: Uri? = null,
     onDismiss: () -> Unit,
-    onConfirmLog: (LoggedMealEntry) -> Unit
+    onConfirmLog: (LoggedMealEntry) -> Unit,
+    repository: CalorieAppRepository = CalorieAppRepository.instance
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val clipboardManager = LocalClipboardManager.current
+    val coroutineScope = rememberCoroutineScope()
 
     var capturedBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var currentPhotoUri by remember { mutableStateOf<Uri?>(null) }
-    var lensShareUri by remember { mutableStateOf<Uri?>(null) }
     var autoOpenGoogleLens by remember { mutableStateOf(true) }
 
     var selectedFood by remember { mutableStateOf(initialFood ?: FoodDatabase.findById("rice_cooked_white")!!) }
@@ -93,13 +101,14 @@ fun CameraClarifyDialog(
     var quantity by remember { mutableFloatStateOf(selectedFood.defaultServingQuantity) }
     var selectedMealSlot by remember { mutableStateOf(MealSlot.LUNCH) }
 
-    // Multi-candidate AI recognition results
+    // AI & Google Lens status
     var isAnalyzing by remember { mutableStateOf(false) }
+    var isFetchingNutrition by remember { mutableStateOf(false) }
+    var nutritionSourceBadge by remember { mutableStateOf("Local Food DB") }
     var topCandidates by remember { mutableStateOf<List<FoodCandidate>>(emptyList()) }
     var detectionMessage by remember { mutableStateOf<String?>(null) }
     var openedGoogleLens by remember { mutableStateOf(false) }
 
-    // Related / similar foods to the current selection
     val relatedFoods = remember(selectedFood) {
         FoodDatabase.getRelatedFoods(selectedFood)
     }
@@ -107,69 +116,63 @@ fun CameraClarifyDialog(
     // Manual typing & voice input states
     var manualInputMode by remember { mutableStateOf<String?>(null) } // "text" or null
     var manualTypedText by remember { mutableStateOf("") }
-    var isListeningVoice by remember { mutableStateOf(false) }
 
     // Food Search picker dialog state
     var showFoodSearchDialog by remember { mutableStateOf(false) }
+
+    fun resolveFoodWithFreeAi(rawQuery: String, sourcePrefix: String = "AI") {
+        val cleaned = FreeNutritionAiService.cleanGoogleLensText(rawQuery)
+        if (cleaned.isBlank()) return
+
+        coroutineScope.launch {
+            isFetchingNutrition = true
+            detectionMessage = "$sourcePrefix: Fetching calories & micronutrients for \"$cleaned\"..."
+
+            // Handle quantities like "2 bowls of Rajma" or "150g Poha" if spoken/typed
+            val parsedVoice = VoiceFoodParser.parse(rawQuery).firstOrNull()
+            val lookupName = parsedVoice?.foodItem?.name ?: cleaned
+
+            val result = FreeNutritionAiService.resolveFoodWithMicronutrients(lookupName, repository)
+            selectedFood = result.foodItem
+            selectedUnit = parsedVoice?.unit ?: result.foodItem.defaultServingUnit
+            quantity = parsedVoice?.quantity ?: result.foodItem.defaultServingQuantity
+            nutritionSourceBadge = result.sourceLabel
+            detectionMessage = "$sourcePrefix identified: ${result.foodItem.name} (${result.sourceLabel})"
+            isFetchingNutrition = false
+        }
+    }
 
     // Speech Recognizer Launcher for Voice input
     val speechLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        isListeningVoice = false
         if (result.resultCode == Activity.RESULT_OK) {
             val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
             if (!spoken.isNullOrBlank()) {
-                val parsed = VoiceFoodParser.parse(spoken).firstOrNull()
-                if (parsed != null) {
-                    selectedFood = parsed.foodItem
-                    selectedUnit = parsed.unit
-                    quantity = parsed.quantity
-                    detectionMessage = "Voice identified: ${parsed.foodItem.name} ($spoken)"
-                } else {
-                    val custom = FoodDatabase.findOrCreateFood(spoken)
-                    selectedFood = custom
-                    selectedUnit = custom.defaultServingUnit
-                    quantity = custom.defaultServingQuantity
-                    detectionMessage = "Voice identified: ${custom.name}"
-                }
                 manualInputMode = null
+                resolveFoodWithFreeAi(spoken, sourcePrefix = "Voice AI")
             }
         }
     }
 
     fun launchSpeechInput() {
         try {
-            isListeningVoice = true
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "Say the food identified by Google Lens (e.g. 1 bowl of Rajma or Masala Dosa)")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Say the food from Google Lens (e.g. 1 bowl of Paneer Curry)")
             }
             speechLauncher.launch(intent)
         } catch (e: Exception) {
-            isListeningVoice = false
             Toast.makeText(context, "Voice input not supported on this device", Toast.LENGTH_SHORT).show()
         }
     }
 
     fun applyManualFoodName(name: String) {
         if (name.isBlank()) return
-        val parsed = VoiceFoodParser.parse(name).firstOrNull()
-        if (parsed != null && name.trim().split(Regex("\\s+")).size > 1 && name.any { it.isDigit() }) {
-            selectedFood = parsed.foodItem
-            selectedUnit = parsed.unit
-            quantity = parsed.quantity
-            detectionMessage = "Meal set: ${parsed.foodItem.name} (${parsed.quantity} ${parsed.unit.displayName})"
-        } else {
-            val food = FoodDatabase.findOrCreateFood(name)
-            selectedFood = food
-            selectedUnit = food.defaultServingUnit
-            quantity = food.defaultServingQuantity
-            detectionMessage = "Meal set: ${food.name}"
-        }
         manualTypedText = ""
         manualInputMode = null
         focusManager.clearFocus()
+        resolveFoodWithFreeAi(name, sourcePrefix = "Google Lens / Input")
     }
 
     fun pasteFromGoogleLens() {
@@ -177,55 +180,77 @@ fun CameraClarifyDialog(
         if (clipText.isNullOrBlank()) {
             Toast.makeText(
                 context,
-                "Nothing copied yet. Copy the food name from Google Lens first, or tap Write / Speak.",
+                "Copy the dish name inside Google Lens first, or tap Write / Speak / Share to CalorieTrack.",
                 Toast.LENGTH_SHORT
             ).show()
         } else {
-            // Take first concise line in case Google Lens copied multi-line snippet
-            val cleanDish = clipText.lineSequence().firstOrNull()?.trim()?.take(60) ?: clipText.take(60)
-            applyManualFoodName(cleanDish)
+            applyManualFoodName(clipText)
         }
     }
 
     fun openPhotoInGoogleLens(bitmap: Bitmap) {
         val uri = GoogleLensHelper.saveBitmapForLens(context, bitmap)
-        lensShareUri = uri
         if (uri != null) {
             val launched = GoogleLensHelper.launchGoogleLensWithPhoto(context, uri)
             if (launched) {
                 openedGoogleLens = true
-                detectionMessage = "Opened in Google Lens! Check the dish name & press Back to log portion."
+                detectionMessage = "Opened in Google Lens! Tap Share -> CalorieTrack or copy dish name & return."
             }
         }
     }
 
     fun runFoodRecognition(bitmap: Bitmap, triggerLensIfEnabled: Boolean = false) {
         isAnalyzing = true
-        detectionMessage = "Analyzing photo & preparing Google Lens..."
+        detectionMessage = "Running free on-device Vision + OCR AI..."
 
-        // Always prepare shareable URI for Google Lens
         val shareUri = GoogleLensHelper.saveBitmapForLens(context, bitmap)
-        lensShareUri = shareUri
 
         try {
             val inputImage = InputImage.fromBitmap(bitmap, 0)
             val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
+            val textRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
 
-            labeler.process(inputImage)
-                .addOnSuccessListener { labels ->
-                    val labelPairs = labels.map { it.text to it.confidence }
-                    val result = FoodVisionClassifier.classifyImage(bitmap, labelPairs)
-
-                    selectedFood = result.bestMatch
-                    selectedUnit = result.bestMatch.defaultServingUnit
-                    quantity = result.bestMatch.defaultServingQuantity
-                    topCandidates = result.candidates
-                    detectionMessage = if (triggerLensIfEnabled) {
-                        "Google Lens opened! You can also pick, write, paste, or speak your meal below."
-                    } else {
-                        "AI suggested: ${result.bestMatch.name} (${(result.confidence * 100).toInt()}% match)"
+            // 1. Run OCR first/in-parallel to catch Nutrition Labels or Google Lens screenshots
+            textRecognizer.process(inputImage)
+                .addOnSuccessListener { visionText ->
+                    val ocrFood = FreeNutritionAiService.extractFoodOrLabelFromOcr(visionText.text)
+                    if (ocrFood != null) {
+                        selectedFood = ocrFood
+                        selectedUnit = ocrFood.defaultServingUnit
+                        quantity = ocrFood.defaultServingQuantity
+                        nutritionSourceBadge = if (ocrFood.category == "OCR Nutrition Label") "OCR Label Scan" else "OCR Match"
+                        detectionMessage = "OCR detected: ${ocrFood.name}! Adjust serving below."
+                        isAnalyzing = false
+                        return@addOnSuccessListener
                     }
-                    isAnalyzing = false
+
+                    // 2. Otherwise run ML Kit Image Labeling + Color/Texture Classifier
+                    labeler.process(inputImage)
+                        .addOnSuccessListener { labels ->
+                            val labelPairs = labels.map { it.text to it.confidence }
+                            val result = FoodVisionClassifier.classifyImage(bitmap, labelPairs)
+                            selectedFood = result.bestMatch
+                            selectedUnit = result.bestMatch.defaultServingUnit
+                            quantity = result.bestMatch.defaultServingQuantity
+                            topCandidates = result.candidates
+                            nutritionSourceBadge = "Free Vision AI"
+                            detectionMessage = if (triggerLensIfEnabled && autoOpenGoogleLens) {
+                                "Google Lens opened! You can also Share back, Paste, Write, or Speak the dish."
+                            } else {
+                                "AI suggested: ${result.bestMatch.name} (${(result.confidence * 100).toInt()}% match)"
+                            }
+                            isAnalyzing = false
+                        }
+                        .addOnFailureListener {
+                            val result = FoodVisionClassifier.classifyImage(bitmap, emptyList())
+                            selectedFood = result.bestMatch
+                            selectedUnit = result.bestMatch.defaultServingUnit
+                            quantity = result.bestMatch.defaultServingQuantity
+                            topCandidates = result.candidates
+                            nutritionSourceBadge = "Color Vision AI"
+                            detectionMessage = "Suggested: ${result.bestMatch.name}. Use Google Lens for exact dish."
+                            isAnalyzing = false
+                        }
                 }
                 .addOnFailureListener {
                     val result = FoodVisionClassifier.classifyImage(bitmap, emptyList())
@@ -233,7 +258,6 @@ fun CameraClarifyDialog(
                     selectedUnit = result.bestMatch.defaultServingUnit
                     quantity = result.bestMatch.defaultServingQuantity
                     topCandidates = result.candidates
-                    detectionMessage = "Suggested: ${result.bestMatch.name}. Tap Google Lens for exact match."
                     isAnalyzing = false
                 }
         } catch (e: Exception) {
@@ -242,7 +266,6 @@ fun CameraClarifyDialog(
             selectedUnit = result.bestMatch.defaultServingUnit
             quantity = result.bestMatch.defaultServingQuantity
             topCandidates = result.candidates
-            detectionMessage = "Suggested: ${result.bestMatch.name}"
             isAnalyzing = false
         }
 
@@ -254,7 +277,24 @@ fun CameraClarifyDialog(
         }
     }
 
-    // Helper to create photo URI
+    // Handle incoming shared text or image from Google Lens!
+    LaunchedEffect(initialQueryText) {
+        if (!initialQueryText.isNullOrBlank()) {
+            openedGoogleLens = true
+            resolveFoodWithFreeAi(initialQueryText, sourcePrefix = "Google Lens")
+        }
+    }
+
+    LaunchedEffect(initialImageUri) {
+        if (initialImageUri != null) {
+            val uprightBitmap = FoodVisionClassifier.decodeUprightBitmap(context, initialImageUri)
+            if (uprightBitmap != null) {
+                capturedBitmap = uprightBitmap
+                runFoodRecognition(uprightBitmap, triggerLensIfEnabled = false)
+            }
+        }
+    }
+
     fun createTempPictureUri(ctx: Context): Uri {
         val tempFile = File.createTempFile("food_snap_", ".jpg", ctx.cacheDir).apply {
             createNewFile()
@@ -263,7 +303,6 @@ fun CameraClarifyDialog(
         return FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", tempFile)
     }
 
-    // Camera Full Capture Launcher with FileProvider URI & EXIF upright orientation
     val takePictureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { success ->
@@ -278,7 +317,6 @@ fun CameraClarifyDialog(
         }
     }
 
-    // Fallback: Take Picture Preview (thumbnail)
     val takePreviewLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicturePreview()
     ) { bitmap ->
@@ -288,7 +326,6 @@ fun CameraClarifyDialog(
         }
     }
 
-    // Helper to trigger Camera
     fun launchCamera() {
         try {
             val uri = createTempPictureUri(context)
@@ -299,7 +336,6 @@ fun CameraClarifyDialog(
         }
     }
 
-    // Camera Permission Launcher
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
@@ -318,7 +354,6 @@ fun CameraClarifyDialog(
         }
     }
 
-    // Gallery Picker Launcher
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
@@ -333,7 +368,6 @@ fun CameraClarifyDialog(
         }
     }
 
-    // Live calculated nutrition
     val currentNutrition = selectedFood.calculateNutrition(quantity, selectedUnit)
     val scrollState = rememberScrollState()
 
@@ -348,7 +382,7 @@ fun CameraClarifyDialog(
             Column(
                 modifier = Modifier
                     .verticalScroll(scrollState)
-                    .padding(20.dp),
+                    .padding(18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // Header
@@ -359,13 +393,13 @@ fun CameraClarifyDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "Google Lens Food Scanner",
+                            "Google Lens + Free AI Scanner",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            "Add photo to scan via Google Lens & clarify portion",
+                            "Identifies food, calories, macros & micronutrients",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -383,7 +417,7 @@ fun CameraClarifyDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 4.dp),
+                        .padding(vertical = 2.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -413,7 +447,7 @@ fun CameraClarifyDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(175.dp)
+                        .height(165.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center
@@ -425,7 +459,6 @@ fun CameraClarifyDialog(
                             modifier = Modifier.fillMaxSize()
                         )
 
-                        // Bottom action overlays: Google Lens + Retake
                         Row(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
@@ -434,7 +467,6 @@ fun CameraClarifyDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Identify with Google Lens pill button
                             Surface(
                                 onClick = { openPhotoInGoogleLens(capturedBitmap!!) },
                                 color = MaterialTheme.colorScheme.primary,
@@ -461,7 +493,6 @@ fun CameraClarifyDialog(
                                 }
                             }
 
-                            // Retake overlay button
                             Surface(
                                 onClick = { requestCameraAndLaunch() },
                                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
@@ -486,12 +517,12 @@ fun CameraClarifyDialog(
                             Icon(
                                 Icons.Default.ImageSearch,
                                 contentDescription = null,
-                                modifier = Modifier.size(40.dp),
+                                modifier = Modifier.size(38.dp),
                                 tint = MaterialTheme.colorScheme.primary
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                "Add a food photo to scan with Google Lens",
+                                "Snap or upload food (or Google Lens screenshot)",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -528,10 +559,9 @@ fun CameraClarifyDialog(
                         }
                     }
 
-                    // Analyzing overlay
-                    if (isAnalyzing) {
+                    if (isAnalyzing || isFetchingNutrition) {
                         Surface(
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.padding(12.dp)
                         ) {
@@ -541,7 +571,11 @@ fun CameraClarifyDialog(
                             ) {
                                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Analyzing photo...", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    if (isFetchingNutrition) "Free AI computing macros & micros..." else "Analyzing photo...",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             }
                         }
                     }
@@ -571,29 +605,22 @@ fun CameraClarifyDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-                // =========================================================================
-                // FEATURE 1: SIMILAR & AI SUGGESTED FOODS (Tap to choose)
-                // =========================================================================
+                // Related & Suggested Foods Chips
                 val suggestedChips = remember(selectedFood, topCandidates, relatedFoods) {
                     (listOf(selectedFood) + topCandidates.map { it.food } + relatedFoods)
                         .distinctBy { it.id }
                         .take(8)
                 }
                 if (suggestedChips.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Related & Suggested Foods (tap to choose):",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = "Suggested & Similar Foods (tap to switch):",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.Start)
+                    )
                     Spacer(modifier = Modifier.height(4.dp))
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -607,6 +634,7 @@ fun CameraClarifyDialog(
                                     selectedFood = food
                                     selectedUnit = food.defaultServingUnit
                                     quantity = food.defaultServingQuantity
+                                    nutritionSourceBadge = food.category
                                 },
                                 label = {
                                     Text(
@@ -624,9 +652,7 @@ fun CameraClarifyDialog(
                     Spacer(modifier = Modifier.height(10.dp))
                 }
 
-                // =========================================================================
-                // FEATURE 2: GOOGLE LENS RESULT / WRITE / PASTE / VOICE INPUT
-                // =========================================================================
+                // Google Lens Input Bar: Write / Paste / Speak (triggers Free Nutrition AI!)
                 Card(
                     shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -640,7 +666,7 @@ fun CameraClarifyDialog(
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Text(
-                            text = if (openedGoogleLens) "Back from Google Lens? Enter the meal:" else "None match? Write, Paste from Lens, or Speak:",
+                            text = if (openedGoogleLens) "From Google Lens? Confirm meal for AI nutrition:" else "Enter / Speak / Paste dish name (Free Nutrition AI):",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -686,7 +712,6 @@ fun CameraClarifyDialog(
                             }
                         }
 
-                        // Expandable manual text box
                         AnimatedVisibility(visible = manualInputMode == "text") {
                             Column(modifier = Modifier.padding(top = 10.dp)) {
                                 Row(
@@ -696,8 +721,8 @@ fun CameraClarifyDialog(
                                     OutlinedTextField(
                                         value = manualTypedText,
                                         onValueChange = { manualTypedText = it },
-                                        label = { Text("Write exact food / Google Lens result") },
-                                        placeholder = { Text("e.g. Rajma Chawal, Poha, Masala Dosa") },
+                                        label = { Text("Write exact meal / Google Lens name") },
+                                        placeholder = { Text("e.g. Masala Dosa, Avocado Toast, Biryani") },
                                         singleLine = true,
                                         modifier = Modifier.weight(1f),
                                         shape = RoundedCornerShape(10.dp),
@@ -709,7 +734,7 @@ fun CameraClarifyDialog(
                                         onClick = { applyManualFoodName(manualTypedText) },
                                         shape = RoundedCornerShape(10.dp)
                                     ) {
-                                        Text("Set")
+                                        Text("Lookup")
                                     }
                                 }
                             }
@@ -717,9 +742,9 @@ fun CameraClarifyDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // Active Food Header with "Search Full Database"
+                // Active Food Header with "Search All"
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -733,7 +758,7 @@ fun CameraClarifyDialog(
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "${selectedFood.category} • ${selectedFood.caloriesPer100g.toInt()} kcal per 100g",
+                            text = "${selectedFood.caloriesPer100g.toInt()} kcal/100g • Source: $nutritionSourceBadge",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -750,11 +775,9 @@ fun CameraClarifyDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // =========================================================================
-                // MEASUREMENT / PORTION CLARIFICATION SECTION
-                // =========================================================================
+                // Portion Clarifier Section
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                     shape = RoundedCornerShape(16.dp),
@@ -778,9 +801,8 @@ fun CameraClarifyDialog(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
 
-                        // Serving Unit Selection
                         Text(
                             "Serving Unit:",
                             style = MaterialTheme.typography.labelSmall,
@@ -805,15 +827,14 @@ fun CameraClarifyDialog(
                                             quantity = 1.0f
                                         }
                                     },
-                                    label = { Text(unit.displayName, fontSize = 11.sp) },
+                                    label = { Text(unit.displayName.split(" ").first(), fontSize = 11.sp) },
                                     modifier = Modifier.weight(1f)
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
 
-                        // Interactive Quantity Stepper
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -853,8 +874,7 @@ fun CameraClarifyDialog(
                             }
                         }
 
-                        // Quick portion preset chips (e.g. for Rice: 0.5 Bowl, 1 Bowl, 1.5 Bowls, 2 Bowls)
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -878,12 +898,14 @@ fun CameraClarifyDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // Calculated Nutrition Facts Summary Box
+                // =========================================================
+                // COMPLETE MACRONUTRIENTS + MICRONUTRIENTS BREAKDOWN CARD
+                // =========================================================
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
@@ -893,7 +915,7 @@ fun CameraClarifyDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                "Total Intake Nutrition",
+                                "Calories & Macronutrients",
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -917,12 +939,44 @@ fun CameraClarifyDialog(
                             NutrientBadge("Fats", "${currentNutrition.fatGrams}g")
                             NutrientBadge("Weight", "${currentNutrition.weightGrams}g")
                         }
+
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 10.dp),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.18f)
+                        )
+
+                        Text(
+                            "Micronutrients (Vitamins & Minerals)",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceAround
+                        ) {
+                            NutrientBadge("Fiber", "${currentNutrition.fiberGrams}g")
+                            NutrientBadge("Sugar", "${currentNutrition.sugarGrams}g")
+                            NutrientBadge("Sodium", "${currentNutrition.sodiumMg.toInt()}mg")
+                            NutrientBadge("Potassium", "${currentNutrition.potassiumMg.toInt()}mg")
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceAround
+                        ) {
+                            NutrientBadge("Calcium", "${currentNutrition.calciumMg.toInt()}mg")
+                            NutrientBadge("Iron", "${currentNutrition.ironMg}mg")
+                            NutrientBadge("Vit C", "${currentNutrition.vitaminCMg}mg")
+                        }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // Meal Slot Selector (Breakfast, Lunch, Snacks, Dinner)
+                // Meal Slot Selector
                 Text("Select Meal Time:", style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.Start))
                 Row(
                     modifier = Modifier
@@ -935,15 +989,15 @@ fun CameraClarifyDialog(
                         FilterChip(
                             selected = isSelected,
                             onClick = { selectedMealSlot = slot },
-                            label = { Text(slot.displayName, fontSize = 11.sp) },
+                            label = { Text(slot.displayName.split(" ").first(), fontSize = 11.sp) },
                             modifier = Modifier.weight(1f)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                // Log Meal Button
+                // Confirm & Log Button
                 Button(
                     onClick = {
                         val entry = LoggedMealEntry(
@@ -956,7 +1010,15 @@ fun CameraClarifyDialog(
                             proteinGrams = currentNutrition.proteinGrams,
                             carbsGrams = currentNutrition.carbsGrams,
                             fatGrams = currentNutrition.fatGrams,
-                            source = LogSource.CAMERA_AI
+                            fiberGrams = currentNutrition.fiberGrams,
+                            sugarGrams = currentNutrition.sugarGrams,
+                            sodiumMg = currentNutrition.sodiumMg,
+                            potassiumMg = currentNutrition.potassiumMg,
+                            calciumMg = currentNutrition.calciumMg,
+                            ironMg = currentNutrition.ironMg,
+                            vitaminCMg = currentNutrition.vitaminCMg,
+                            source = LogSource.CAMERA_AI,
+                            notes = "Source: $nutritionSourceBadge"
                         )
                         onConfirmLog(entry)
                     },
@@ -977,7 +1039,6 @@ fun CameraClarifyDialog(
         }
     }
 
-    // Food Search & Selection Dialog
     if (showFoodSearchDialog) {
         FoodSearchAndSelectionDialog(
             onDismiss = { showFoodSearchDialog = false },
@@ -985,7 +1046,12 @@ fun CameraClarifyDialog(
                 selectedFood = food
                 selectedUnit = food.defaultServingUnit
                 quantity = food.defaultServingQuantity
+                nutritionSourceBadge = food.category
                 showFoodSearchDialog = false
+            },
+            onLookupOnline = { customQuery ->
+                showFoodSearchDialog = false
+                resolveFoodWithFreeAi(customQuery, sourcePrefix = "Free Nutrition AI")
             }
         )
     }
@@ -994,18 +1060,16 @@ fun CameraClarifyDialog(
 @Composable
 private fun NutrientBadge(label: String, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
+        Text(value, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f))
     }
 }
 
-/**
- * Real-time Food Search Dialog allowing user to pick any food
- */
 @Composable
 private fun FoodSearchAndSelectionDialog(
     onDismiss: () -> Unit,
-    onFoodSelected: (FoodItem) -> Unit
+    onFoodSelected: (FoodItem) -> Unit,
+    onLookupOnline: (String) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
     val searchResults = remember(searchQuery) {
@@ -1041,17 +1105,30 @@ private fun FoodSearchAndSelectionDialog(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search e.g. Rice, Dosa, Poha, Chicken...") },
+                    placeholder = { Text("Search any dish e.g. Dosa, Poha, Chicken...") },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
+                if (searchQuery.trim().length >= 2) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Button(
+                        onClick = { onLookupOnline(searchQuery.trim()) },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Ask Free Nutrition AI for \"${searchQuery.trim()}\"", fontSize = 12.sp)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
-                    "${searchResults.size} foods available:",
+                    "${searchResults.size} local foods matching:",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

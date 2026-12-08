@@ -191,7 +191,7 @@ fun GoogleAccountSelectionDialog(
             Button(
                 onClick = {
                     val trimmedEmail = customEmail.trim()
-                    if (!android.util.Patterns.EMAIL_ADDRESS.matcher(trimmedEmail).matches()) {
+                    if (!Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$").matches(trimmedEmail)) {
                         validationError = "Please enter a valid Google email address"
                         return@Button
                     }

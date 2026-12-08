@@ -1,25 +1,15 @@
 package com.calorietrack.app.data
 
 import android.content.Context
-import android.content.SharedPreferences
-import com.calorietrack.app.model.ActivityLevel
 import com.calorietrack.app.model.CustomizedDietChart
-import com.calorietrack.app.model.DietaryPreference
-import com.calorietrack.app.model.FitnessGoal
-import com.calorietrack.app.model.Gender
-import com.calorietrack.app.model.LogSource
+import com.calorietrack.app.model.FoodItem
 import com.calorietrack.app.model.LoggedMealEntry
-import com.calorietrack.app.model.MealSlot
-import com.calorietrack.app.model.NutritionTargets
-import com.calorietrack.app.model.PortionUnit
 import com.calorietrack.app.model.User
 import com.calorietrack.app.model.UserProfile
 import com.calorietrack.app.nutrition.NutritionCalculator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import org.json.JSONArray
-import org.json.JSONObject
 
 data class DailySummary(
     val totalCalories: Int,
@@ -31,6 +21,13 @@ data class DailySummary(
     val targetCarbs: Int,
     val totalFat: Int,
     val targetFat: Int,
+    val totalFiberGrams: Float,
+    val totalSugarGrams: Float,
+    val totalSodiumMg: Float,
+    val totalPotassiumMg: Float,
+    val totalCalciumMg: Float,
+    val totalIronMg: Float,
+    val totalVitaminCMg: Float,
     val waterDrankMl: Int,
     val targetWaterMl: Int
 ) {
@@ -47,25 +44,22 @@ data class DailySummary(
         get() = if (targetFat > 0) (totalFat.toFloat() / targetFat.toFloat()).coerceIn(0f, 1f) else 0f
 }
 
-private data class UserSessionData(
-    val passwordHash: String,
-    var user: User,
-    var dietChart: CustomizedDietChart? = null,
-    val meals: MutableList<LoggedMealEntry> = mutableListOf(),
-    var waterMl: Int = 0
-)
-
 class CalorieAppRepository private constructor() {
 
-    private var prefs: SharedPreferences? = null
+    private var dbHelper: CalorieDatabaseHelper? = null
     private var isInitialized = false
 
-    // Start with no active user session until restored from prefs or user signs in
+    // In-memory fallback for non-Android unit test usage
+    private val memoryUsers = mutableMapOf<String, Pair<String, User>>()
+
     private val _currentUser = MutableStateFlow<User?>(null)
     val currentUser: StateFlow<User?> = _currentUser.asStateFlow()
 
     private val _dietChart = MutableStateFlow<CustomizedDietChart?>(null)
     val dietChart: StateFlow<CustomizedDietChart?> = _dietChart.asStateFlow()
+
+    private val _selectedDateKey = MutableStateFlow(CalorieDatabaseHelper.todayDateKey())
+    val selectedDateKey: StateFlow<String> = _selectedDateKey.asStateFlow()
 
     private val _loggedMeals = MutableStateFlow<List<LoggedMealEntry>>(emptyList())
     val loggedMeals: StateFlow<List<LoggedMealEntry>> = _loggedMeals.asStateFlow()
@@ -73,27 +67,42 @@ class CalorieAppRepository private constructor() {
     private val _waterDrankMl = MutableStateFlow(0)
     val waterDrankMl: StateFlow<Int> = _waterDrankMl.asStateFlow()
 
-    // Isolated per-user storage (key = normalized email)
-    private val userDatabase = mutableMapOf<String, UserSessionData>()
+    private val _dailyHistory = MutableStateFlow<List<DailyCalorieHistoryItem>>(emptyList())
+    val dailyHistory: StateFlow<List<DailyCalorieHistoryItem>> = _dailyHistory.asStateFlow()
 
     /**
-     * Initializes local encrypted-style app-private persistence so users stay signed in
-     * and retain their customized diet chart, logged meals, and hydration across restarts.
+     * Initializes the SQLite relational database (`nutritrack.db`) and restores active session.
      */
     fun init(context: Context) {
         if (isInitialized) return
         isInitialized = true
-        prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        loadFromPrefs()
+        val helper = CalorieDatabaseHelper(context)
+        dbHelper = helper
+        helper.migrateLegacyPrefsIfNeeded()
+
+        val activeEmail = helper.getActiveUserEmail()
+        if (activeEmail != null) {
+            val record = helper.getUserRecord(activeEmail)
+            if (record != null) {
+                loadUserState(record.user)
+            }
+        }
     }
 
     /**
-     * Create a brand new user account with Email & Password.
-     * Starts with a fresh slate (0 calories, 0 water, clean profile).
+     * Switches active viewing date (e.g., today or past day from history)
      */
+    fun selectDate(dateKey: String) {
+        _selectedDateKey.value = dateKey
+        val user = _currentUser.value ?: return
+        val helper = dbHelper ?: return
+        _loggedMeals.value = helper.getMealsForDate(user.email, dateKey)
+        _waterDrankMl.value = helper.getWaterForDate(user.email, dateKey)
+    }
+
     fun signUp(email: String, pass: String, name: String): Result<User> {
         val trimmedEmail = email.trim().lowercase()
-        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(trimmedEmail).matches()) {
+        if (!EMAIL_REGEX.matches(trimmedEmail)) {
             return Result.failure(IllegalArgumentException("Please enter a valid email address"))
         }
         if (pass.length < 6) {
@@ -102,121 +111,105 @@ class CalorieAppRepository private constructor() {
         if (name.isBlank()) {
             return Result.failure(IllegalArgumentException("Please enter your name"))
         }
-        if (userDatabase.containsKey(trimmedEmail)) {
-            return Result.failure(IllegalArgumentException("An account with this email already exists. Please Sign In."))
+
+        val helper = dbHelper
+        if (helper != null) {
+            if (helper.getUserRecord(trimmedEmail) != null) {
+                return Result.failure(IllegalArgumentException("An account with this email already exists. Please Sign In."))
+            }
+            val newUser = User(email = trimmedEmail, name = name.trim(), isProfileComplete = false)
+            helper.upsertUser(newUser, passwordHash = pass, authProvider = "EMAIL")
+            helper.setActiveUserEmail(trimmedEmail)
+            loadUserState(newUser)
+            return Result.success(newUser)
+        } else {
+            if (memoryUsers.containsKey(trimmedEmail)) {
+                return Result.failure(IllegalArgumentException("An account with this email already exists. Please Sign In."))
+            }
+            val newUser = User(email = trimmedEmail, name = name.trim(), isProfileComplete = false)
+            memoryUsers[trimmedEmail] = Pair(pass, newUser)
+            loadUserState(newUser)
+            return Result.success(newUser)
         }
-
-        val newUser = User(
-            email = trimmedEmail,
-            name = name.trim(),
-            isProfileComplete = false
-        )
-
-        val session = UserSessionData(
-            passwordHash = pass,
-            user = newUser,
-            dietChart = null,
-            meals = mutableListOf(),
-            waterMl = 0
-        )
-        userDatabase[trimmedEmail] = session
-
-        applyUserSession(session)
-        saveToPrefs()
-        return Result.success(newUser)
     }
 
-    /**
-     * Sign in to an existing account with Email & Password.
-     */
     fun signIn(email: String, pass: String): Result<User> {
         val trimmedEmail = email.trim().lowercase()
-        val session = userDatabase[trimmedEmail]
-            ?: return Result.failure(IllegalArgumentException("No account found for $trimmedEmail. Please Sign Up first."))
-
-        if (session.passwordHash == GOOGLE_OAUTH_MARKER) {
-            return Result.failure(IllegalArgumentException("This account uses Google Sign-In. Please tap 'Continue with Google'."))
+        val helper = dbHelper
+        if (helper != null) {
+            val record = helper.getUserRecord(trimmedEmail)
+                ?: return Result.failure(IllegalArgumentException("No account found for $trimmedEmail. Please Sign Up first."))
+            if (record.passwordHash == GOOGLE_OAUTH_MARKER) {
+                return Result.failure(IllegalArgumentException("This account uses Google Sign-In. Please tap 'Continue with Google'."))
+            }
+            if (record.passwordHash != pass) {
+                return Result.failure(IllegalArgumentException("Incorrect password. Please try again."))
+            }
+            helper.setActiveUserEmail(trimmedEmail)
+            loadUserState(record.user)
+            return Result.success(record.user)
+        } else {
+            val entry = memoryUsers[trimmedEmail]
+                ?: return Result.failure(IllegalArgumentException("No account found for $trimmedEmail. Please Sign Up first."))
+            if (entry.first != pass) {
+                return Result.failure(IllegalArgumentException("Incorrect password. Please try again."))
+            }
+            loadUserState(entry.second)
+            return Result.success(entry.second)
         }
-
-        if (session.passwordHash != pass) {
-            return Result.failure(IllegalArgumentException("Incorrect password. Please try again."))
-        }
-
-        applyUserSession(session)
-        saveToPrefs()
-        return Result.success(session.user)
     }
 
-    /**
-     * Sign In or Sign Up with Google.
-     * If user exists, logs into their persisted account; if new, creates a fresh account.
-     */
     fun signInWithGoogle(googleEmail: String, googleName: String = ""): Result<User> {
         val trimmedEmail = googleEmail.trim().lowercase()
-        if (trimmedEmail.isBlank() || !android.util.Patterns.EMAIL_ADDRESS.matcher(trimmedEmail).matches()) {
+        if (trimmedEmail.isBlank() || !EMAIL_REGEX.matches(trimmedEmail)) {
             return Result.failure(IllegalArgumentException("Invalid Google email address"))
         }
 
-        val existingSession = userDatabase[trimmedEmail]
-        if (existingSession != null) {
-            // Update name if Google provided a richer non-blank name and current one looks like an email prefix
-            val cleanIncomingName = googleName.trim()
-            if (cleanIncomingName.isNotBlank() && existingSession.user.name.isBlank()) {
-                existingSession.user = existingSession.user.copy(name = cleanIncomingName)
-            }
-            applyUserSession(existingSession)
-            saveToPrefs()
-            return Result.success(existingSession.user)
-        }
-
-        // Format a clean default display name from email if display name wasn't provided
-        val derivedName = if (googleName.isNotBlank()) {
-            googleName.trim()
-        } else {
-            trimmedEmail.substringBefore("@")
-                .split('.', '_', '-')
-                .filter { it.isNotBlank() }
-                .joinToString(" ") { part ->
-                    part.replaceFirstChar { it.uppercase() }
+        val helper = dbHelper
+        if (helper != null) {
+            val existing = helper.getUserRecord(trimmedEmail)
+            if (existing != null) {
+                val cleanIncoming = googleName.trim()
+                val userToLoad = if (cleanIncoming.isNotBlank() && existing.user.name.isBlank()) {
+                    val updated = existing.user.copy(name = cleanIncoming)
+                    helper.upsertUser(updated, existing.passwordHash, existing.authProvider)
+                    updated
+                } else {
+                    existing.user
                 }
-                .ifBlank { "Google User" }
+                helper.setActiveUserEmail(trimmedEmail)
+                loadUserState(userToLoad)
+                return Result.success(userToLoad)
+            }
+
+            val derivedName = deriveDisplayName(trimmedEmail, googleName)
+            val newUser = User(email = trimmedEmail, name = derivedName, isProfileComplete = false)
+            helper.upsertUser(newUser, passwordHash = GOOGLE_OAUTH_MARKER, authProvider = "GOOGLE")
+            helper.setActiveUserEmail(trimmedEmail)
+            loadUserState(newUser)
+            return Result.success(newUser)
+        } else {
+            val existing = memoryUsers[trimmedEmail]
+            if (existing != null) {
+                loadUserState(existing.second)
+                return Result.success(existing.second)
+            }
+            val newUser = User(email = trimmedEmail, name = deriveDisplayName(trimmedEmail, googleName), isProfileComplete = false)
+            memoryUsers[trimmedEmail] = Pair(GOOGLE_OAUTH_MARKER, newUser)
+            loadUserState(newUser)
+            return Result.success(newUser)
         }
-
-        val newUser = User(
-            email = trimmedEmail,
-            name = derivedName,
-            isProfileComplete = false
-        )
-
-        val newSession = UserSessionData(
-            passwordHash = GOOGLE_OAUTH_MARKER,
-            user = newUser,
-            dietChart = null,
-            meals = mutableListOf(),
-            waterMl = 0
-        )
-        userDatabase[trimmedEmail] = newSession
-
-        applyUserSession(newSession)
-        saveToPrefs()
-        return Result.success(newUser)
     }
 
-    /**
-     * Sign out the active user and clear active session pointer.
-     */
     fun signOut() {
+        dbHelper?.setActiveUserEmail(null)
         _currentUser.value = null
         _dietChart.value = null
         _loggedMeals.value = emptyList()
         _waterDrankMl.value = 0
-        saveToPrefs()
+        _dailyHistory.value = emptyList()
     }
 
-    /**
-     * Save profile details (optional updated name, age, weight, height, goal, preference)
-     * and compute personalized calorie targets & diet chart.
-     */
     fun saveProfile(profile: UserProfile, updatedName: String? = null): CustomizedDietChart {
         val targets = NutritionCalculator.computeTargets(profile)
         val chart = NutritionCalculator.generateDietChart(profile, targets)
@@ -233,66 +226,65 @@ class CalorieAppRepository private constructor() {
         _currentUser.value = updatedUser
         _dietChart.value = chart
 
-        val key = updatedUser.email.lowercase()
-        val session = userDatabase[key]
-        if (session != null) {
-            session.user = updatedUser
-            session.dietChart = chart
+        val helper = dbHelper
+        if (helper != null) {
+            helper.saveUserProfile(updatedUser.email, finalName, profile, targets)
+            helper.setActiveUserEmail(updatedUser.email)
         } else {
-            userDatabase[key] = UserSessionData(
-                passwordHash = "local",
-                user = updatedUser,
-                dietChart = chart,
-                meals = _loggedMeals.value.toMutableList(),
-                waterMl = _waterDrankMl.value
-            )
+            val key = updatedUser.email.lowercase()
+            memoryUsers[key] = Pair(memoryUsers[key]?.first ?: "local", updatedUser)
         }
 
-        saveToPrefs()
         return chart
     }
 
     fun logMeal(entry: LoggedMealEntry) {
-        val current = _loggedMeals.value.toMutableList()
-        current.add(0, entry)
-        _loggedMeals.value = current
-
-        val email = _currentUser.value?.email?.lowercase()
-        if (email != null) {
-            userDatabase[email]?.meals?.clear()
-            userDatabase[email]?.meals?.addAll(current)
-            saveToPrefs()
+        val dateKey = _selectedDateKey.value
+        val user = _currentUser.value
+        val helper = dbHelper
+        if (helper != null && user != null) {
+            helper.insertMealLog(user.email, dateKey, entry)
+            _loggedMeals.value = helper.getMealsForDate(user.email, dateKey)
+            _dailyHistory.value = helper.getRecentDailyHistory(user.email)
+        } else {
+            val current = _loggedMeals.value.toMutableList()
+            current.add(0, entry)
+            _loggedMeals.value = current
         }
     }
 
     fun deleteMeal(id: String) {
-        val filtered = _loggedMeals.value.filter { it.id != id }
-        _loggedMeals.value = filtered
-
-        val email = _currentUser.value?.email?.lowercase()
-        if (email != null) {
-            userDatabase[email]?.meals?.clear()
-            userDatabase[email]?.meals?.addAll(filtered)
-            saveToPrefs()
+        val dateKey = _selectedDateKey.value
+        val user = _currentUser.value
+        val helper = dbHelper
+        if (helper != null && user != null) {
+            helper.deleteMealLog(id)
+            _loggedMeals.value = helper.getMealsForDate(user.email, dateKey)
+            _dailyHistory.value = helper.getRecentDailyHistory(user.email)
+        } else {
+            _loggedMeals.value = _loggedMeals.value.filter { it.id != id }
         }
     }
 
     fun addWater(ml: Int = 250) {
-        _waterDrankMl.value += ml
-        val email = _currentUser.value?.email?.lowercase()
-        if (email != null) {
-            userDatabase[email]?.waterMl = _waterDrankMl.value
-            saveToPrefs()
-        }
+        val newTotal = _waterDrankMl.value + ml
+        _waterDrankMl.value = newTotal
+        val user = _currentUser.value ?: return
+        dbHelper?.saveWaterForDate(user.email, _selectedDateKey.value, newTotal)
     }
 
     fun resetWater() {
         _waterDrankMl.value = 0
-        val email = _currentUser.value?.email?.lowercase()
-        if (email != null) {
-            userDatabase[email]?.waterMl = 0
-            saveToPrefs()
-        }
+        val user = _currentUser.value ?: return
+        dbHelper?.saveWaterForDate(user.email, _selectedDateKey.value, 0)
+    }
+
+    fun getCachedFoodNutrition(key: String): FoodItem? {
+        return dbHelper?.getCachedFoodNutrition(key)
+    }
+
+    fun cacheFoodNutrition(key: String, food: FoodItem) {
+        dbHelper?.cacheFoodNutrition(key, food)
     }
 
     fun getDailySummary(): DailySummary {
@@ -307,12 +299,26 @@ class CalorieAppRepository private constructor() {
         var totalProt = 0
         var totalCarb = 0
         var totalFat = 0
+        var totalFiber = 0f
+        var totalSugar = 0f
+        var totalSodium = 0f
+        var totalPotassium = 0f
+        var totalCalcium = 0f
+        var totalIron = 0f
+        var totalVitC = 0f
 
         for (meal in _loggedMeals.value) {
             totalCal += meal.calories
             totalProt += meal.proteinGrams
             totalCarb += meal.carbsGrams
             totalFat += meal.fatGrams
+            totalFiber += meal.fiberGrams
+            totalSugar += meal.sugarGrams
+            totalSodium += meal.sodiumMg
+            totalPotassium += meal.potassiumMg
+            totalCalcium += meal.calciumMg
+            totalIron += meal.ironMg
+            totalVitC += meal.vitaminCMg
         }
 
         return DailySummary(
@@ -325,164 +331,50 @@ class CalorieAppRepository private constructor() {
             targetCarbs = targetCarb,
             totalFat = totalFat,
             targetFat = targetFat,
+            totalFiberGrams = totalFiber,
+            totalSugarGrams = totalSugar,
+            totalSodiumMg = totalSodium,
+            totalPotassiumMg = totalPotassium,
+            totalCalciumMg = totalCalcium,
+            totalIronMg = totalIron,
+            totalVitaminCMg = totalVitC,
             waterDrankMl = _waterDrankMl.value,
             targetWaterMl = targetWater
         )
     }
 
-    private fun applyUserSession(session: UserSessionData) {
-        _currentUser.value = session.user
-        _dietChart.value = session.dietChart
-        _loggedMeals.value = session.meals.toList()
-        _waterDrankMl.value = session.waterMl
-    }
+    private fun loadUserState(user: User) {
+        val todayKey = CalorieDatabaseHelper.todayDateKey()
+        _selectedDateKey.value = todayKey
+        _currentUser.value = user
+        _dietChart.value = if (user.profile != null && user.targets != null) {
+            NutritionCalculator.generateDietChart(user.profile, user.targets)
+        } else null
 
-    private fun saveToPrefs() {
-        val sp = prefs ?: return
-        try {
-            val usersArray = JSONArray()
-            for (session in userDatabase.values) {
-                val obj = JSONObject().apply {
-                    put("passwordHash", session.passwordHash)
-                    put("email", session.user.email)
-                    put("name", session.user.name)
-                    put("isProfileComplete", session.user.isProfileComplete)
-                    put("waterMl", session.waterMl)
-
-                    session.user.profile?.let { prof ->
-                        put("profile", JSONObject().apply {
-                            put("age", prof.age)
-                            put("gender", prof.gender.name)
-                            put("weightKg", prof.weightKg.toDouble())
-                            put("heightCm", prof.heightCm.toDouble())
-                            put("activityLevel", prof.activityLevel.name)
-                            put("goal", prof.goal.name)
-                            put("preference", prof.preference.name)
-                        })
-                    }
-
-                    val mealsArray = JSONArray()
-                    for (meal in session.meals) {
-                        mealsArray.put(JSONObject().apply {
-                            put("id", meal.id)
-                            put("foodName", meal.foodName)
-                            put("mealSlot", meal.mealSlot.name)
-                            put("quantity", meal.quantity.toDouble())
-                            put("unit", meal.unit.name)
-                            put("calories", meal.calories)
-                            put("proteinGrams", meal.proteinGrams)
-                            put("carbsGrams", meal.carbsGrams)
-                            put("fatGrams", meal.fatGrams)
-                            put("source", meal.source.name)
-                            put("timestamp", meal.timestamp)
-                            if (meal.imageUri != null) put("imageUri", meal.imageUri)
-                            put("notes", meal.notes)
-                        })
-                    }
-                    put("meals", mealsArray)
-                }
-                usersArray.put(obj)
-            }
-
-            sp.edit()
-                .putString(KEY_USERS_JSON, usersArray.toString())
-                .putString(KEY_ACTIVE_EMAIL, _currentUser.value?.email?.lowercase())
-                .apply()
-        } catch (_: Exception) {
+        val helper = dbHelper
+        if (helper != null) {
+            _loggedMeals.value = helper.getMealsForDate(user.email, todayKey)
+            _waterDrankMl.value = helper.getWaterForDate(user.email, todayKey)
+            _dailyHistory.value = helper.getRecentDailyHistory(user.email)
+        } else {
+            _loggedMeals.value = emptyList()
+            _waterDrankMl.value = 0
+            _dailyHistory.value = emptyList()
         }
     }
 
-    private fun loadFromPrefs() {
-        val sp = prefs ?: return
-        try {
-            val usersJson = sp.getString(KEY_USERS_JSON, null) ?: return
-            val usersArray = JSONArray(usersJson)
-            userDatabase.clear()
-
-            for (i in 0 until usersArray.length()) {
-                val obj = usersArray.getJSONObject(i)
-                val email = obj.getString("email").lowercase()
-                val name = obj.getString("name")
-                val passwordHash = obj.optString("passwordHash", GOOGLE_OAUTH_MARKER)
-                val isProfileComplete = obj.optBoolean("isProfileComplete", false)
-                val waterMl = obj.optInt("waterMl", 0)
-
-                val profileObj = obj.optJSONObject("profile")
-                val profile = profileObj?.let { p ->
-                    UserProfile(
-                        age = p.getInt("age"),
-                        gender = Gender.valueOf(p.getString("gender")),
-                        weightKg = p.getDouble("weightKg").toFloat(),
-                        heightCm = p.getDouble("heightCm").toFloat(),
-                        activityLevel = ActivityLevel.valueOf(p.getString("activityLevel")),
-                        goal = FitnessGoal.valueOf(p.getString("goal")),
-                        preference = DietaryPreference.valueOf(p.getString("preference"))
-                    )
-                }
-
-                val targets = profile?.let { NutritionCalculator.computeTargets(it) }
-                val dietChart = if (profile != null && targets != null) {
-                    NutritionCalculator.generateDietChart(profile, targets)
-                } else null
-
-                val mealsList = mutableListOf<LoggedMealEntry>()
-                val mealsArray = obj.optJSONArray("meals")
-                if (mealsArray != null) {
-                    for (j in 0 until mealsArray.length()) {
-                        val m = mealsArray.getJSONObject(j)
-                        mealsList.add(
-                            LoggedMealEntry(
-                                id = m.getString("id"),
-                                foodName = m.getString("foodName"),
-                                mealSlot = MealSlot.valueOf(m.getString("mealSlot")),
-                                quantity = m.getDouble("quantity").toFloat(),
-                                unit = PortionUnit.valueOf(m.getString("unit")),
-                                calories = m.getInt("calories"),
-                                proteinGrams = m.getInt("proteinGrams"),
-                                carbsGrams = m.getInt("carbsGrams"),
-                                fatGrams = m.getInt("fatGrams"),
-                                source = LogSource.valueOf(m.getString("source")),
-                                timestamp = m.optLong("timestamp", System.currentTimeMillis()),
-                                imageUri = m.optString("imageUri").takeIf { it.isNotBlank() },
-                                notes = m.optString("notes", "")
-                            )
-                        )
-                    }
-                }
-
-                val user = User(
-                    email = email,
-                    name = name,
-                    isProfileComplete = isProfileComplete && profile != null,
-                    profile = profile,
-                    targets = targets
-                )
-
-                userDatabase[email] = UserSessionData(
-                    passwordHash = passwordHash,
-                    user = user,
-                    dietChart = dietChart,
-                    meals = mealsList,
-                    waterMl = waterMl
-                )
-            }
-
-            val activeEmail = sp.getString(KEY_ACTIVE_EMAIL, null)?.lowercase()
-            if (activeEmail != null) {
-                userDatabase[activeEmail]?.let { session ->
-                    applyUserSession(session)
-                }
-            }
-        } catch (_: Exception) {
-        }
+    private fun deriveDisplayName(email: String, suppliedName: String): String {
+        if (suppliedName.isNotBlank()) return suppliedName.trim()
+        return email.substringBefore("@")
+            .split('.', '_', '-')
+            .filter { it.isNotBlank() }
+            .joinToString(" ") { part -> part.replaceFirstChar { it.uppercase() } }
+            .ifBlank { "Google User" }
     }
 
     companion object {
-        private const val PREFS_NAME = "nutritrack_app_storage"
-        private const val KEY_USERS_JSON = "users_json"
-        private const val KEY_ACTIVE_EMAIL = "active_email"
         private const val GOOGLE_OAUTH_MARKER = "google_oauth"
-
+        private val EMAIL_REGEX = Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
         val instance by lazy { CalorieAppRepository() }
     }
 }

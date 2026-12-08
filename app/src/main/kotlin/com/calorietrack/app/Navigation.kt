@@ -27,11 +27,12 @@ import com.calorietrack.app.ui.profile.ProfileScreen
 
 @Composable
 fun MainNavigation(
+    sharedPayload: SharedFoodPayload? = null,
+    onConsumeSharedPayload: () -> Unit = {},
     repository: CalorieAppRepository = CalorieAppRepository.instance
 ) {
     val currentUser by repository.currentUser.collectAsState()
 
-    // When the user opens the app, if not signed in, show the Welcome Screen
     val initialKey = when {
         currentUser == null -> WelcomeKey
         !currentUser!!.isProfileComplete -> OnboardingProfileKey
@@ -40,7 +41,6 @@ fun MainNavigation(
 
     val backStack = rememberNavBackStack(initialKey)
 
-    // Sync backStack when user logs in or logs out
     LaunchedEffect(currentUser) {
         if (currentUser == null) {
             if (backStack.lastOrNull() !is WelcomeKey && backStack.lastOrNull() !is AuthKey && backStack.lastOrNull() !is SignUpKey) {
@@ -51,6 +51,16 @@ fun MainNavigation(
             if (backStack.lastOrNull() !is OnboardingProfileKey) {
                 backStack.clear()
                 backStack.add(OnboardingProfileKey)
+            }
+        }
+    }
+
+    // If user shared a Google Lens dish/photo while on another tab, navigate to Dashboard to log it
+    LaunchedEffect(sharedPayload, currentUser) {
+        if (sharedPayload != null && currentUser?.isProfileComplete == true) {
+            if (backStack.lastOrNull() !is DashboardKey) {
+                backStack.clear()
+                backStack.add(DashboardKey)
             }
         }
     }
@@ -114,12 +124,8 @@ fun MainNavigation(
                 entryProvider = entryProvider {
                     entry<WelcomeKey> {
                         WelcomeScreen(
-                            onNavigateToSignUp = {
-                                backStack.add(SignUpKey)
-                            },
-                            onNavigateToSignIn = {
-                                backStack.add(AuthKey)
-                            },
+                            onNavigateToSignUp = { backStack.add(SignUpKey) },
+                            onNavigateToSignIn = { backStack.add(AuthKey) },
                             onAuthSuccess = { user ->
                                 backStack.clear()
                                 if (user.isProfileComplete) {
@@ -133,7 +139,7 @@ fun MainNavigation(
 
                     entry<AuthKey> {
                         AuthScreen(
-                            initialTab = 0, // Sign In
+                            initialTab = 0,
                             onBack = {
                                 if (backStack.size > 1) backStack.removeLastOrNull() else {
                                     backStack.clear()
@@ -153,7 +159,7 @@ fun MainNavigation(
 
                     entry<SignUpKey> {
                         AuthScreen(
-                            initialTab = 1, // Create Account
+                            initialTab = 1,
                             onBack = {
                                 if (backStack.size > 1) backStack.removeLastOrNull() else {
                                     backStack.clear()
@@ -173,7 +179,7 @@ fun MainNavigation(
 
                     entry<OnboardingProfileKey> {
                         ProfileSetupScreen(
-                            onProfileSaved = { chart ->
+                            onProfileSaved = {
                                 backStack.clear()
                                 backStack.add(DietChartKey)
                             }
@@ -182,28 +188,22 @@ fun MainNavigation(
 
                     entry<DashboardKey> {
                         DashboardScreen(
-                            onProfileClick = {
-                                backStack.add(ProfileKey)
-                            }
+                            onProfileClick = { backStack.add(ProfileKey) },
+                            sharedPayload = sharedPayload,
+                            onConsumeSharedPayload = onConsumeSharedPayload
                         )
                     }
 
                     entry<DietChartKey> {
                         DietChartScreen(
-                            onEditProfileClick = {
-                                backStack.add(OnboardingProfileKey)
-                            }
+                            onEditProfileClick = { backStack.add(OnboardingProfileKey) }
                         )
                     }
 
                     entry<ProfileKey> {
                         ProfileScreen(
-                            onBack = {
-                                backStack.removeLastOrNull()
-                            },
-                            onEditProfile = {
-                                backStack.add(OnboardingProfileKey)
-                            },
+                            onBack = { backStack.removeLastOrNull() },
+                            onEditProfile = { backStack.add(OnboardingProfileKey) },
                             onSignOut = {
                                 repository.signOut()
                                 backStack.clear()

@@ -309,6 +309,13 @@ fun VoiceLogDialog(
                                         proteinGrams = parsed.nutrition.proteinGrams,
                                         carbsGrams = parsed.nutrition.carbsGrams,
                                         fatGrams = parsed.nutrition.fatGrams,
+                                        fiberGrams = parsed.nutrition.fiberGrams,
+                                        sugarGrams = parsed.nutrition.sugarGrams,
+                                        sodiumMg = parsed.nutrition.sodiumMg,
+                                        potassiumMg = parsed.nutrition.potassiumMg,
+                                        calciumMg = parsed.nutrition.calciumMg,
+                                        ironMg = parsed.nutrition.ironMg,
+                                        vitaminCMg = parsed.nutrition.vitaminCMg,
                                         source = LogSource.VOICE,
                                         notes = "Spoken: \"$spokenText\""
                                     )

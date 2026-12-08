@@ -1,14 +1,13 @@
 package com.calorietrack.app.ui.upload
 
+import android.net.Uri
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,7 +16,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.calorietrack.app.model.LoggedMealEntry
 
 enum class UploadMode {
@@ -33,14 +31,22 @@ fun FoodUploadSheet(
     onDismiss: () -> Unit,
     onLogMeal: (LoggedMealEntry) -> Unit,
     onLogMultipleMeals: (List<LoggedMealEntry>) -> Unit,
+    initialMode: UploadMode = UploadMode.NONE,
+    initialSharedText: String? = null,
+    initialSharedImageUri: Uri? = null,
     modifier: Modifier = Modifier
 ) {
-    var activeMode by remember { mutableStateOf(UploadMode.NONE) }
+    var activeMode by remember(initialMode) { mutableStateOf(initialMode) }
 
     when (activeMode) {
         UploadMode.CAMERA_CLARIFY -> {
             CameraClarifyDialog(
-                onDismiss = { activeMode = UploadMode.NONE },
+                initialQueryText = initialSharedText,
+                initialImageUri = initialSharedImageUri,
+                onDismiss = {
+                    activeMode = UploadMode.NONE
+                    if (initialMode == UploadMode.CAMERA_CLARIFY) onDismiss()
+                },
                 onConfirmLog = { entry ->
                     onLogMeal(entry)
                     activeMode = UploadMode.NONE
@@ -93,12 +99,12 @@ fun FoodUploadSheet(
 
                     Spacer(modifier = Modifier.height(20.dp))
 
-                    // Option 1: Camera Photo + Google Lens Identification
+                    // Option 1: Camera Photo + Google Lens + Free Nutrition AI
                     UploadOptionTile(
                         icon = Icons.Default.CameraAlt,
-                        title = "1. Camera Photo & Google Lens",
-                        subtitle = "Add a food photo to identify via Google Lens & adjust exact bowls/grams",
-                        badge = "Google Lens",
+                        title = "1. Camera Photo & Google Lens AI",
+                        subtitle = "Snap/upload food for Google Lens + free AI calories, carbs, protein, fat & micronutrients",
+                        badge = "Google Lens + AI",
                         onClick = { activeMode = UploadMode.CAMERA_CLARIFY }
                     )
 
@@ -108,8 +114,8 @@ fun FoodUploadSheet(
                     UploadOptionTile(
                         icon = Icons.Default.QrCodeScanner,
                         title = "2. Barcode Scanner",
-                        subtitle = "Scan packaged foods, snacks, milk, oats & protein shakes",
-                        badge = "Instant",
+                        subtitle = "Scan packaged foods, snacks, milk & protein with live product nutrition lookup",
+                        badge = "Live DB",
                         onClick = { activeMode = UploadMode.BARCODE }
                     )
 
@@ -175,7 +181,8 @@ private fun UploadOptionTile(
                     Text(
                         title,
                         style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
                     )
                     Surface(
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
@@ -200,4 +207,3 @@ private fun UploadOptionTile(
         }
     }
 }
-

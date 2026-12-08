@@ -18,6 +18,12 @@ object FoodDatabase {
             carbsPer100g = 28.2f,
             fatPer100g = 0.3f,
             fiberPer100g = 0.4f,
+            sugarPer100g = 0.1f,
+            sodiumMgPer100g = 1f,
+            potassiumMgPer100g = 35f,
+            calciumMgPer100g = 10f,
+            ironMgPer100g = 0.2f,
+            vitaminCMgPer100g = 0f,
             description = "Standard cooked white grain rice (1 medium bowl is ~150g = 195 kcal)"
         ),
         FoodItem(
@@ -31,6 +37,12 @@ object FoodDatabase {
             carbsPer100g = 25.6f,
             fatPer100g = 1.0f,
             fiberPer100g = 1.6f,
+            sugarPer100g = 0.2f,
+            sodiumMgPer100g = 4f,
+            potassiumMgPer100g = 86f,
+            calciumMgPer100g = 10f,
+            ironMgPer100g = 0.56f,
+            vitaminCMgPer100g = 0f,
             description = "Whole grain fiber-rich cooked brown rice"
         ),
         FoodItem(
@@ -44,6 +56,12 @@ object FoodDatabase {
             carbsPer100g = 21.0f,
             fatPer100g = 6.8f,
             fiberPer100g = 1.2f,
+            sugarPer100g = 1.1f,
+            sodiumMgPer100g = 320f,
+            potassiumMgPer100g = 175f,
+            calciumMgPer100g = 24f,
+            ironMgPer100g = 1.1f,
+            vitaminCMgPer100g = 2.0f,
             description = "Fragrant spiced basmati rice with chicken (1 plate/bowl ~250g = 450 kcal)"
         ),
         FoodItem(
@@ -57,6 +75,12 @@ object FoodDatabase {
             carbsPer100g = 51.0f,
             fatPer100g = 3.5f,
             fiberPer100g = 4.0f,
+            sugarPer100g = 1.2f,
+            sodiumMgPer100g = 190f,
+            potassiumMgPer100g = 180f,
+            calciumMgPer100g = 28f,
+            ironMgPer100g = 2.5f,
+            vitaminCMgPer100g = 0f,
             description = "1 medium homemade whole wheat roti is ~40g (104 kcal)"
         ),
         FoodItem(
@@ -70,6 +94,12 @@ object FoodDatabase {
             carbsPer100g = 41.0f,
             fatPer100g = 3.4f,
             fiberPer100g = 6.0f,
+            sugarPer100g = 4.3f,
+            sodiumMgPer100g = 450f,
+            potassiumMgPer100g = 250f,
+            calciumMgPer100g = 107f,
+            ironMgPer100g = 2.5f,
+            vitaminCMgPer100g = 0f,
             description = "1 standard slice is ~35g (86 kcal)"
         ),
         FoodItem(
@@ -83,6 +113,12 @@ object FoodDatabase {
             carbsPer100g = 26.0f,
             fatPer100g = 2.5f,
             fiberPer100g = 4.0f,
+            sugarPer100g = 0.8f,
+            sodiumMgPer100g = 49f,
+            potassiumMgPer100g = 160f,
+            calciumMgPer100g = 21f,
+            ironMgPer100g = 1.8f,
+            vitaminCMgPer100g = 0f,
             description = "Cooked oats with water or milk (1 bowl ~180g)"
         ),
         FoodItem(
@@ -96,6 +132,12 @@ object FoodDatabase {
             carbsPer100g = 31.0f,
             fatPer100g = 0.9f,
             fiberPer100g = 1.8f,
+            sugarPer100g = 0.6f,
+            sodiumMgPer100g = 6f,
+            potassiumMgPer100g = 44f,
+            calciumMgPer100g = 7f,
+            ironMgPer100g = 1.3f,
+            vitaminCMgPer100g = 0f,
             description = "Boiled pasta (1 plate/bowl ~180g = 284 kcal)"
         ),
         FoodItem(
@@ -109,6 +151,12 @@ object FoodDatabase {
             carbsPer100g = 24.0f,
             fatPer100g = 3.0f,
             fiberPer100g = 1.2f,
+            sugarPer100g = 1.2f,
+            sodiumMgPer100g = 480f,
+            potassiumMgPer100g = 90f,
+            calciumMgPer100g = 14f,
+            ironMgPer100g = 1.1f,
+            vitaminCMgPer100g = 0.5f,
             description = "1 bowl cooked noodles ~200g"
         ),
 
@@ -124,6 +172,12 @@ object FoodDatabase {
             carbsPer100g = 0.0f,
             fatPer100g = 3.6f,
             fiberPer100g = 0f,
+            sugarPer100g = 0f,
+            sodiumMgPer100g = 74f,
+            potassiumMgPer100g = 256f,
+            calciumMgPer100g = 15f,
+            ironMgPer100g = 1.0f,
+            vitaminCMgPer100g = 0f,
             description = "Lean grilled chicken fillet (~150g is 248 kcal, 46g protein)"
         ),
         FoodItem(
@@ -136,6 +190,13 @@ object FoodDatabase {
             proteinPer100g = 13.0f,
             carbsPer100g = 1.1f,
             fatPer100g = 11.0f,
+            fiberPer100g = 0f,
+            sugarPer100g = 1.1f,
+            sodiumMgPer100g = 124f,
+            potassiumMgPer100g = 126f,
+            calciumMgPer100g = 50f,
+            ironMgPer100g = 1.2f,
+            vitaminCMgPer100g = 0f,
             description = "1 large egg is ~50g (78 kcal, 6.5g protein)"
         ),
         FoodItem(
@@ -148,6 +209,13 @@ object FoodDatabase {
             proteinPer100g = 12.0f,
             carbsPer100g = 1.5f,
             fatPer100g = 15.0f,
+            fiberPer100g = 0.2f,
+            sugarPer100g = 1.2f,
+            sodiumMgPer100g = 240f,
+            potassiumMgPer100g = 138f,
+            calciumMgPer100g = 56f,
+            ironMgPer100g = 1.4f,
+            vitaminCMgPer100g = 1.5f,
             description = "2-egg omelette cooked with touch of oil (~100g = 190 kcal)"
         ),
         FoodItem(
@@ -160,6 +228,13 @@ object FoodDatabase {
             proteinPer100g = 20.4f,
             carbsPer100g = 0.0f,
             fatPer100g = 13.0f,
+            fiberPer100g = 0f,
+            sugarPer100g = 0f,
+            sodiumMgPer100g = 59f,
+            potassiumMgPer100g = 363f,
+            calciumMgPer100g = 12f,
+            ironMgPer100g = 0.8f,
+            vitaminCMgPer100g = 3.9f,
             description = "Rich in omega-3 healthy fats (~150g fillet)"
         ),
         FoodItem(
@@ -172,6 +247,13 @@ object FoodDatabase {
             proteinPer100g = 18.3f,
             carbsPer100g = 3.4f,
             fatPer100g = 20.8f,
+            fiberPer100g = 0f,
+            sugarPer100g = 2.6f,
+            sodiumMgPer100g = 18f,
+            potassiumMgPer100g = 104f,
+            calciumMgPer100g = 480f,
+            ironMgPer100g = 0.2f,
+            vitaminCMgPer100g = 0f,
             description = "Indian cottage cheese"
         ),
         FoodItem(
@@ -185,6 +267,12 @@ object FoodDatabase {
             carbsPer100g = 20.0f,
             fatPer100g = 1.8f,
             fiberPer100g = 4.2f,
+            sugarPer100g = 1.5f,
+            sodiumMgPer100g = 240f,
+            potassiumMgPer100g = 369f,
+            calciumMgPer100g = 19f,
+            ironMgPer100g = 3.3f,
+            vitaminCMgPer100g = 1.5f,
             description = "Cooked toor or moong dal (1 bowl ~ 200g = 232 kcal)"
         ),
         FoodItem(
@@ -197,7 +285,13 @@ object FoodDatabase {
             proteinPer100g = 8.9f,
             carbsPer100g = 27.4f,
             fatPer100g = 2.6f,
-            fiberPer100g = 7.6f
+            fiberPer100g = 7.6f,
+            sugarPer100g = 4.8f,
+            sodiumMgPer100g = 180f,
+            potassiumMgPer100g = 291f,
+            calciumMgPer100g = 49f,
+            ironMgPer100g = 2.9f,
+            vitaminCMgPer100g = 1.3f
         ),
 
         // Fruits
@@ -212,6 +306,12 @@ object FoodDatabase {
             carbsPer100g = 22.8f,
             fatPer100g = 0.3f,
             fiberPer100g = 2.6f,
+            sugarPer100g = 12.2f,
+            sodiumMgPer100g = 1f,
+            potassiumMgPer100g = 358f,
+            calciumMgPer100g = 5f,
+            ironMgPer100g = 0.3f,
+            vitaminCMgPer100g = 8.7f,
             description = "1 medium banana is ~118g (105 kcal)"
         ),
         FoodItem(
@@ -225,6 +325,12 @@ object FoodDatabase {
             carbsPer100g = 13.8f,
             fatPer100g = 0.2f,
             fiberPer100g = 2.4f,
+            sugarPer100g = 10.4f,
+            sodiumMgPer100g = 1f,
+            potassiumMgPer100g = 107f,
+            calciumMgPer100g = 6f,
+            ironMgPer100g = 0.1f,
+            vitaminCMgPer100g = 4.6f,
             description = "1 medium apple is ~180g (95 kcal)"
         ),
         FoodItem(
@@ -238,6 +344,12 @@ object FoodDatabase {
             carbsPer100g = 11.8f,
             fatPer100g = 0.1f,
             fiberPer100g = 2.4f,
+            sugarPer100g = 9.4f,
+            sodiumMgPer100g = 0f,
+            potassiumMgPer100g = 181f,
+            calciumMgPer100g = 40f,
+            ironMgPer100g = 0.1f,
+            vitaminCMgPer100g = 53.2f,
             description = "1 medium orange ~130g (62 kcal)"
         ),
         FoodItem(
@@ -251,6 +363,12 @@ object FoodDatabase {
             carbsPer100g = 15.0f,
             fatPer100g = 0.4f,
             fiberPer100g = 1.6f,
+            sugarPer100g = 13.7f,
+            sodiumMgPer100g = 1f,
+            potassiumMgPer100g = 168f,
+            calciumMgPer100g = 11f,
+            ironMgPer100g = 0.2f,
+            vitaminCMgPer100g = 36.4f,
             description = "Sweet fresh mango (1 cup ~165g = 99 kcal)"
         ),
 
@@ -266,6 +384,12 @@ object FoodDatabase {
             carbsPer100g = 3.6f,
             fatPer100g = 0.2f,
             fiberPer100g = 1.8f,
+            sugarPer100g = 1.5f,
+            sodiumMgPer100g = 25f,
+            potassiumMgPer100g = 195f,
+            calciumMgPer100g = 24f,
+            ironMgPer100g = 0.7f,
+            vitaminCMgPer100g = 14.0f,
             description = "Cucumber, lettuce, tomatoes, carrots"
         ),
         FoodItem(
@@ -279,6 +403,12 @@ object FoodDatabase {
             carbsPer100g = 20.1f,
             fatPer100g = 0.1f,
             fiberPer100g = 1.8f,
+            sugarPer100g = 0.9f,
+            sodiumMgPer100g = 4f,
+            potassiumMgPer100g = 379f,
+            calciumMgPer100g = 5f,
+            ironMgPer100g = 0.3f,
+            vitaminCMgPer100g = 13.0f,
             description = "1 medium potato ~150g (130 kcal)"
         ),
         FoodItem(
@@ -291,7 +421,13 @@ object FoodDatabase {
             proteinPer100g = 2.4f,
             carbsPer100g = 7.2f,
             fatPer100g = 0.4f,
-            fiberPer100g = 3.3f
+            fiberPer100g = 3.3f,
+            sugarPer100g = 1.4f,
+            sodiumMgPer100g = 41f,
+            potassiumMgPer100g = 293f,
+            calciumMgPer100g = 40f,
+            ironMgPer100g = 0.7f,
+            vitaminCMgPer100g = 64.9f
         ),
 
         // Common Snacks & Fast Meals
@@ -306,6 +442,12 @@ object FoodDatabase {
             carbsPer100g = 33.0f,
             fatPer100g = 10.0f,
             fiberPer100g = 2.3f,
+            sugarPer100g = 3.6f,
+            sodiumMgPer100g = 598f,
+            potassiumMgPer100g = 172f,
+            calciumMgPer100g = 188f,
+            ironMgPer100g = 2.5f,
+            vitaminCMgPer100g = 1.4f,
             description = "1 regular slice is ~107g (285 kcal)"
         ),
         FoodItem(
@@ -319,6 +461,12 @@ object FoodDatabase {
             carbsPer100g = 30.0f,
             fatPer100g = 9.0f,
             fiberPer100g = 2.0f,
+            sugarPer100g = 4.5f,
+            sodiumMgPer100g = 510f,
+            potassiumMgPer100g = 210f,
+            calciumMgPer100g = 95f,
+            ironMgPer100g = 2.1f,
+            vitaminCMgPer100g = 2.0f,
             description = "1 standard burger/sandwich ~160g = 400 kcal"
         ),
 
@@ -333,6 +481,13 @@ object FoodDatabase {
             proteinPer100g = 10.0f,
             carbsPer100g = 3.6f,
             fatPer100g = 0.4f,
+            fiberPer100g = 0f,
+            sugarPer100g = 3.2f,
+            sodiumMgPer100g = 36f,
+            potassiumMgPer100g = 141f,
+            calciumMgPer100g = 110f,
+            ironMgPer100g = 0.1f,
+            vitaminCMgPer100g = 0f,
             description = "High protein yogurt / curd"
         ),
         FoodItem(
@@ -345,6 +500,13 @@ object FoodDatabase {
             proteinPer100g = 3.2f,
             carbsPer100g = 4.8f,
             fatPer100g = 3.3f,
+            fiberPer100g = 0f,
+            sugarPer100g = 5.0f,
+            sodiumMgPer100g = 43f,
+            potassiumMgPer100g = 150f,
+            calciumMgPer100g = 123f,
+            ironMgPer100g = 0f,
+            vitaminCMgPer100g = 0f,
             description = "1 glass/cup is ~240ml = 149 kcal"
         ),
         FoodItem(
@@ -357,6 +519,13 @@ object FoodDatabase {
             proteinPer100g = 2.0f,
             carbsPer100g = 9.0f,
             fatPer100g = 2.4f,
+            fiberPer100g = 0f,
+            sugarPer100g = 6.5f,
+            sodiumMgPer100g = 22f,
+            potassiumMgPer100g = 85f,
+            calciumMgPer100g = 55f,
+            ironMgPer100g = 0.1f,
+            vitaminCMgPer100g = 0f,
             description = "1 standard teacup ~150ml (98 kcal)"
         ),
         FoodItem(
@@ -369,6 +538,13 @@ object FoodDatabase {
             proteinPer100g = 0.1f,
             carbsPer100g = 0.3f,
             fatPer100g = 0.0f,
+            fiberPer100g = 0f,
+            sugarPer100g = 0f,
+            sodiumMgPer100g = 2f,
+            potassiumMgPer100g = 49f,
+            calciumMgPer100g = 2f,
+            ironMgPer100g = 0f,
+            vitaminCMgPer100g = 0f,
             description = "Zero sugar black coffee"
         ),
 
@@ -384,6 +560,12 @@ object FoodDatabase {
             carbsPer100g = 27.0f,
             fatPer100g = 4.6f,
             fiberPer100g = 1.5f,
+            sugarPer100g = 1.2f,
+            sodiumMgPer100g = 290f,
+            potassiumMgPer100g = 110f,
+            calciumMgPer100g = 18f,
+            ironMgPer100g = 0.9f,
+            vitaminCMgPer100g = 4.5f,
             description = "Cooked rice tossed with veggies & light oil"
         ),
         FoodItem(
@@ -397,6 +579,12 @@ object FoodDatabase {
             carbsPer100g = 21.0f,
             fatPer100g = 2.6f,
             fiberPer100g = 2.4f,
+            sugarPer100g = 0.8f,
+            sodiumMgPer100g = 220f,
+            potassiumMgPer100g = 165f,
+            calciumMgPer100g = 16f,
+            ironMgPer100g = 1.4f,
+            vitaminCMgPer100g = 1.0f,
             description = "Comfort rice & lentil dish"
         ),
         FoodItem(
@@ -410,6 +598,12 @@ object FoodDatabase {
             carbsPer100g = 24.5f,
             fatPer100g = 3.1f,
             fiberPer100g = 4.0f,
+            sugarPer100g = 1.8f,
+            sodiumMgPer100g = 270f,
+            potassiumMgPer100g = 240f,
+            calciumMgPer100g = 28f,
+            ironMgPer100g = 2.1f,
+            vitaminCMgPer100g = 2.5f,
             description = "Red kidney bean curry served with steamed rice"
         ),
         FoodItem(
@@ -423,6 +617,12 @@ object FoodDatabase {
             carbsPer100g = 29.0f,
             fatPer100g = 3.2f,
             fiberPer100g = 1.8f,
+            sugarPer100g = 1.5f,
+            sodiumMgPer100g = 240f,
+            potassiumMgPer100g = 130f,
+            calciumMgPer100g = 15f,
+            ironMgPer100g = 3.2f,
+            vitaminCMgPer100g = 5.0f,
             description = "Light breakfast flattened rice with peanuts & onion"
         ),
         FoodItem(
@@ -436,6 +636,12 @@ object FoodDatabase {
             carbsPer100g = 31.0f,
             fatPer100g = 6.8f,
             fiberPer100g = 2.0f,
+            sugarPer100g = 1.4f,
+            sodiumMgPer100g = 310f,
+            potassiumMgPer100g = 190f,
+            calciumMgPer100g = 20f,
+            ironMgPer100g = 1.2f,
+            vitaminCMgPer100g = 4.0f,
             description = "Crispy fermented rice crepe with potato filling"
         ),
         FoodItem(
@@ -449,6 +655,12 @@ object FoodDatabase {
             carbsPer100g = 30.0f,
             fatPer100g = 0.6f,
             fiberPer100g = 1.2f,
+            sugarPer100g = 0.4f,
+            sodiumMgPer100g = 210f,
+            potassiumMgPer100g = 90f,
+            calciumMgPer100g = 18f,
+            ironMgPer100g = 0.8f,
+            vitaminCMgPer100g = 0f,
             description = "1 medium idli ~40g (58 kcal)"
         ),
         FoodItem(
@@ -462,6 +674,12 @@ object FoodDatabase {
             carbsPer100g = 42.0f,
             fatPer100g = 10.5f,
             fiberPer100g = 3.2f,
+            sugarPer100g = 1.4f,
+            sodiumMgPer100g = 340f,
+            potassiumMgPer100g = 220f,
+            calciumMgPer100g = 24f,
+            ironMgPer100g = 1.8f,
+            vitaminCMgPer100g = 3.5f,
             description = "Whole wheat stuffed flatbread cooked with ghee/oil"
         ),
         FoodItem(
@@ -475,6 +693,12 @@ object FoodDatabase {
             carbsPer100g = 7.0f,
             fatPer100g = 17.0f,
             fiberPer100g = 1.4f,
+            sugarPer100g = 3.2f,
+            sodiumMgPer100g = 380f,
+            potassiumMgPer100g = 210f,
+            calciumMgPer100g = 210f,
+            ironMgPer100g = 0.9f,
+            vitaminCMgPer100g = 4.5f,
             description = "Rich cottage cheese tomato gravy"
         ),
         FoodItem(
@@ -488,6 +712,12 @@ object FoodDatabase {
             carbsPer100g = 35.0f,
             fatPer100g = 16.5f,
             fiberPer100g = 2.2f,
+            sugarPer100g = 1.8f,
+            sodiumMgPer100g = 410f,
+            potassiumMgPer100g = 200f,
+            calciumMgPer100g = 18f,
+            ironMgPer100g = 1.5f,
+            vitaminCMgPer100g = 4.0f,
             description = "Crispy pastry with spiced potato filling"
         ),
         FoodItem(
@@ -501,6 +731,12 @@ object FoodDatabase {
             carbsPer100g = 28.0f,
             fatPer100g = 5.0f,
             fiberPer100g = 1.5f,
+            sugarPer100g = 1.4f,
+            sodiumMgPer100g = 420f,
+            potassiumMgPer100g = 140f,
+            calciumMgPer100g = 20f,
+            ironMgPer100g = 1.1f,
+            vitaminCMgPer100g = 2.0f,
             description = "Steamed stuffed dumplings"
         )
     )
@@ -510,8 +746,8 @@ object FoodDatabase {
         if (clean.isEmpty()) return foods
         return foods.filter {
             it.name.lowercase().contains(clean) ||
-            it.category.lowercase().contains(clean) ||
-            it.description.lowercase().contains(clean)
+                it.category.lowercase().contains(clean) ||
+                it.description.lowercase().contains(clean)
         }
     }
 
@@ -527,7 +763,6 @@ object FoodDatabase {
 
         val labelString = labels.joinToString(" ").lowercase()
 
-        // 1. Direct keyword rules based on common ML Kit labels
         if (labelString.contains("banana")) return findById("banana")
         if (labelString.contains("apple")) return findById("apple")
         if (labelString.contains("orange") || labelString.contains("citrus")) return findById("orange_citrus")
@@ -555,7 +790,6 @@ object FoodDatabase {
         if (labelString.contains("milk") || labelString.contains("dairy")) return findById("milk_whole")
         if (labelString.contains("yogurt") || labelString.contains("curd")) return findById("greek_yogurt_plain")
 
-        // 2. Fuzzy search matching any label word
         for (label in labels) {
             val match = foods.firstOrNull { it.name.lowercase().contains(label.lowercase()) || it.category.lowercase().contains(label.lowercase()) }
             if (match != null) return match
@@ -564,9 +798,6 @@ object FoodDatabase {
         return null
     }
 
-    /**
-     * Finds related/similar foods of the same type/category (e.g. for rice: brown rice, biryani, dal, oats)
-     */
     fun getRelatedFoods(food: FoodItem): List<FoodItem> {
         val sameCategory = foods.filter { it.category == food.category && it.id != food.id }
         val commonPairs = when (food.id) {
@@ -604,14 +835,14 @@ object FoodDatabase {
     }
 
     /**
-     * Looks up or constructs a custom food item with realistic nutrition if not in database
+     * Synchronous local lookup or realistic macro + micronutrient estimate for offline / instant display.
      */
     fun findOrCreateFood(name: String): FoodItem {
         val trimmed = name.trim()
         val exactOrFuzzy = foods.firstOrNull {
             it.name.equals(trimmed, ignoreCase = true) ||
-            it.name.contains(trimmed, ignoreCase = true) ||
-            trimmed.contains(it.name, ignoreCase = true)
+                it.name.contains(trimmed, ignoreCase = true) ||
+                trimmed.contains(it.name, ignoreCase = true)
         }
         if (exactOrFuzzy != null) return exactOrFuzzy
 
@@ -642,27 +873,62 @@ object FoodDatabase {
         val isCurryOrDal = lower.contains("dal") || lower.contains("curry") || lower.contains("gravy") || lower.contains("sabzi") || lower.contains("soup") || lower.contains("rajma") || lower.contains("chole")
         val isSweetOrFruit = lower.contains("apple") || lower.contains("sweet") || lower.contains("kheer") || lower.contains("dessert") || lower.contains("fruit") || lower.contains("cake")
 
-        val (cals, prot, carbs, fat, unit) = when {
-            isGrainOrRice -> Quintuple(150f, 3.5f, 30f, 1.5f, PortionUnit.BOWLS)
-            isBread -> Quintuple(270f, 8f, 48f, 5f, PortionUnit.PIECES)
-            isCurryOrDal -> Quintuple(130f, 6.5f, 16f, 4.5f, PortionUnit.BOWLS)
-            isSweetOrFruit -> Quintuple(120f, 1.5f, 26f, 2f, PortionUnit.CUPS)
-            else -> Quintuple(160f, 7f, 22f, 4.5f, PortionUnit.BOWLS)
+        return when {
+            isGrainOrRice -> FoodItem(
+                id = "custom_${lower.replace(" ", "_")}",
+                name = trimmed.replaceFirstChar { it.uppercase() },
+                category = "Grain / Meal",
+                defaultServingUnit = PortionUnit.BOWLS,
+                defaultServingQuantity = 1.0f,
+                caloriesPer100g = 150f, proteinPer100g = 3.5f, carbsPer100g = 30f, fatPer100g = 1.5f,
+                fiberPer100g = 1.6f, sugarPer100g = 1.0f, sodiumMgPer100g = 210f,
+                potassiumMgPer100g = 110f, calciumMgPer100g = 16f, ironMgPer100g = 1.1f, vitaminCMgPer100g = 1.0f,
+                description = "Estimated grain nutrition for $trimmed"
+            )
+            isBread -> FoodItem(
+                id = "custom_${lower.replace(" ", "_")}",
+                name = trimmed.replaceFirstChar { it.uppercase() },
+                category = "Bread / Flatbread",
+                defaultServingUnit = PortionUnit.PIECES,
+                defaultServingQuantity = 1.0f,
+                caloriesPer100g = 270f, proteinPer100g = 8f, carbsPer100g = 48f, fatPer100g = 5f,
+                fiberPer100g = 3.5f, sugarPer100g = 2.0f, sodiumMgPer100g = 280f,
+                potassiumMgPer100g = 175f, calciumMgPer100g = 30f, ironMgPer100g = 2.0f, vitaminCMgPer100g = 0f,
+                description = "Estimated flatbread nutrition for $trimmed"
+            )
+            isCurryOrDal -> FoodItem(
+                id = "custom_${lower.replace(" ", "_")}",
+                name = trimmed.replaceFirstChar { it.uppercase() },
+                category = "Curry / Stew",
+                defaultServingUnit = PortionUnit.BOWLS,
+                defaultServingQuantity = 1.0f,
+                caloriesPer100g = 135f, proteinPer100g = 6.5f, carbsPer100g = 16f, fatPer100g = 4.8f,
+                fiberPer100g = 3.2f, sugarPer100g = 2.5f, sodiumMgPer100g = 310f,
+                potassiumMgPer100g = 250f, calciumMgPer100g = 32f, ironMgPer100g = 2.2f, vitaminCMgPer100g = 4.0f,
+                description = "Estimated curry nutrition for $trimmed"
+            )
+            isSweetOrFruit -> FoodItem(
+                id = "custom_${lower.replace(" ", "_")}",
+                name = trimmed.replaceFirstChar { it.uppercase() },
+                category = "Fruit / Dessert",
+                defaultServingUnit = PortionUnit.CUPS,
+                defaultServingQuantity = 1.0f,
+                caloriesPer100g = 120f, proteinPer100g = 1.5f, carbsPer100g = 26f, fatPer100g = 2f,
+                fiberPer100g = 2.0f, sugarPer100g = 16.0f, sodiumMgPer100g = 25f,
+                potassiumMgPer100g = 170f, calciumMgPer100g = 22f, ironMgPer100g = 0.4f, vitaminCMgPer100g = 12.0f,
+                description = "Estimated nutrition for $trimmed"
+            )
+            else -> FoodItem(
+                id = "custom_${lower.replace(" ", "_")}",
+                name = trimmed.replaceFirstChar { it.uppercase() },
+                category = "Custom Meal",
+                defaultServingUnit = PortionUnit.BOWLS,
+                defaultServingQuantity = 1.0f,
+                caloriesPer100g = 160f, proteinPer100g = 7f, carbsPer100g = 22f, fatPer100g = 4.5f,
+                fiberPer100g = 2.2f, sugarPer100g = 2.5f, sodiumMgPer100g = 260f,
+                potassiumMgPer100g = 185f, calciumMgPer100g = 28f, ironMgPer100g = 1.3f, vitaminCMgPer100g = 3.0f,
+                description = "Estimated nutrition for $trimmed"
+            )
         }
-
-        return FoodItem(
-            id = "custom_${trimmed.lowercase().replace(" ", "_")}",
-            name = trimmed.replaceFirstChar { it.uppercase() },
-            category = "Custom Meal",
-            defaultServingUnit = unit,
-            defaultServingQuantity = 1.0f,
-            caloriesPer100g = cals,
-            proteinPer100g = prot,
-            carbsPer100g = carbs,
-            fatPer100g = fat,
-            description = "Custom meal: $trimmed"
-        )
     }
-
-    private data class Quintuple<A, B, C, D, E>(val a: A, val b: B, val c: C, val d: D, val e: E)
 }
